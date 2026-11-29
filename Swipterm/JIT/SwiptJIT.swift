@@ -122,16 +122,16 @@
         private func startBrowser() {
             guard browser == nil else { return }
             let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil), using: .tcp)
-            browser.stateUpdateHandler = { [unowned browser] state in
+            browser.stateUpdateHandler = { [weak browser] state in
                 MainActor.assumeIsolated {
-                    if self.browser === browser {
+                    if let browser, self.browser === browser {
                         self.browserChanged(state)
                     }
                 }
             }
-            browser.browseResultsChangedHandler = { [unowned browser] results, _ in
+            browser.browseResultsChangedHandler = { [weak browser] results, _ in
                 MainActor.assumeIsolated {
-                    if self.browser === browser {
+                    if let browser, self.browser === browser {
                         self.resultsChanged(results)
                     }
                 }
@@ -386,6 +386,7 @@
                         return
                     }
                     connection.stateUpdateHandler = { state in
+                        guard connection.stateUpdateHandler != nil else { return }
                         let result: Result<(host: String, port: UInt16), any Error>
                         switch state {
                         case .ready:
