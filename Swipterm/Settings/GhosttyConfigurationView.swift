@@ -13,6 +13,7 @@ struct GhosttyConfigurationView: View {
                     "Light Configuration",
                     scheme: .light,
                     theme: $settings.lightTheme,
+                    customConfig: settings.lightConfig,
                     pickerTheme: $lightPickerTheme,
                     defaultTheme: AppSettings.defaultLightTheme
                 )
@@ -20,6 +21,7 @@ struct GhosttyConfigurationView: View {
                     "Dark Configuration",
                     scheme: .dark,
                     theme: $settings.darkTheme,
+                    customConfig: settings.darkConfig,
                     pickerTheme: $darkPickerTheme,
                     defaultTheme: AppSettings.defaultDarkTheme
                 )
@@ -52,13 +54,28 @@ struct GhosttyConfigurationView: View {
         _ header: LocalizedStringKey,
         scheme: ThemePickerView.Scheme,
         theme: Binding<String>,
+        customConfig: String,
         pickerTheme: Binding<String?>,
         defaultTheme: String
     ) -> some View {
         let isCustom = theme.wrappedValue.isEmpty
         return Section(header) {
+            TerminalThemePreview(
+                palette: TerminalThemePalette.resolve(
+                    themeName: theme.wrappedValue,
+                    customConfig: customConfig
+                ),
+                fontFamily: settings.fontFamily,
+                fontSize: settings.fontSize
+            )
+            .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
             NavigationLink {
-                ThemePickerView(scheme: scheme, selection: theme)
+                ThemePickerView(
+                    scheme: scheme,
+                    selection: theme,
+                    fontFamily: settings.fontFamily,
+                    fontSize: settings.fontSize
+                )
             } label: {
                 LabeledContentCompat("Theme", value: isCustom ? pickerTheme.wrappedValue ?? defaultTheme : theme.wrappedValue)
             }
