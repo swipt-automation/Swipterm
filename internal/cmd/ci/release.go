@@ -24,7 +24,7 @@ const (
 	tipaPath              = "build/Swipterm.tipa"
 	metadataPath          = "build/metadata.json"
 	altStorePath          = "build/altstore"
-	entitlementsPath      = "Swipterm/Swipterm.entitlements"
+	sideloadEntitlements  = "Swipterm/Sideload.entitlements"
 	jailbreakEntitlements = "Swipterm/Jailbreak.entitlements"
 	defaultRepository     = "swipt-automation/Swipterm"
 	packageDescription    = "A container environment and Ghostty-based terminal for iOS."
@@ -83,7 +83,10 @@ type permissions struct {
 	Privacy      map[string]string `json:"privacy"`
 }
 
-var infoPlistName = regexp.MustCompile(`^Payload/[^/]+\.app/Info\.plist$`)
+var (
+	infoPlistName          = regexp.MustCompile(`^Payload/[^/]+\.app/Info\.plist$`)
+	extensionInfoPlistName = regexp.MustCompile(`^Payload/[^/]+\.app/PlugIns/([^/]+\.appex)/Info\.plist$`)
+)
 
 func githubRepository() string {
 	if repository := os.Getenv("GITHUB_REPOSITORY"); repository != "" {
@@ -133,13 +136,6 @@ func buildAltStoreSource(arguments []string) {
 		sourceBaseURL = websiteURL + "/releases/latest/download/"
 		trollAppsAbsoluteVersion = shortVersion
 	}
-	privacy := make(map[string]string)
-	for key, value := range info {
-		description, isString := value.(string)
-		if isString && strings.Contains(key, "UsageDescription") {
-			privacy[key] = description
-		}
-	}
 	publishedAt := time.Now().UTC().Format(time.RFC3339)
 	if err := os.MkdirAll(altStorePath, 0o755); err != nil {
 		log.Fatal(err)
@@ -156,7 +152,7 @@ func buildAltStoreSource(arguments []string) {
 			fileName:         "altstore.json",
 			identifier:       bundleIdentifier + identifierSuffix,
 			packagePath:      ipaPath,
-			entitlementsPath: entitlementsPath,
+			entitlementsPath: sideloadEntitlements,
 			version:          shortVersion,
 		},
 		{
@@ -174,14 +170,6 @@ func buildAltStoreSource(arguments []string) {
 			log.Fatal(err)
 		}
 		hash := sha256.Sum256(content)
-		entitlementsContent, err := os.ReadFile(spec.entitlementsPath)
-		if err != nil {
-			log.Fatal(err)
-		}
-		var entitlements map[string]any
-		if _, err := plist.Unmarshal(entitlementsContent, &entitlements); err != nil {
-			log.Fatal(err)
-		}
 		appSource := source{
 			Name:       name,
 			Identifier: spec.identifier,
@@ -205,10 +193,7 @@ func buildAltStoreSource(arguments []string) {
 					SHA256:          hex.EncodeToString(hash[:]),
 					MinOSVersion:    info["MinimumOSVersion"].(string),
 				}},
-				AppPermissions: permissions{
-					Entitlements: slices.Sorted(maps.Keys(entitlements)),
-					Privacy:      privacy,
-				},
+				AppPermissions: readPermissions(spec.packagePath, spec.entitlementsPath),
 			}},
 			News: []any{},
 		}
@@ -222,19 +207,60 @@ func buildAltStoreSource(arguments []string) {
 	}
 }
 
+func readPermissions(packagePath, entitlementsPath string) permissions {
+	archive, err := zip.OpenReader(packagePath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer archive.Close()
+	entitlements := make(map[string]any)
+	privacy := make(map[string]string)
+	addBundle := func(infoPlist *zip.File, entitlementsPath string) {
+		content, err := os.ReadFile(entitlementsPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		maps.Copy(entitlements, parsePlist(content))
+		for key, value := range readArchivedPlist(infoPlist) {
+			description, isString := value.(string)
+			if isString && strings.Contains(key, "UsageDescription") {
+				privacy[key] = description
+			}
+		}
+	}
+	for _, file := range archive.File {
+		if match := extensionInfoPlistName.FindStringSubmatch(file.Name); match != nil {
+			addBundle(file, extensionEntitlements(match[1]))
+		}
+	}
+	addBundle(findInfoPlist(&archive.Reader, packagePath), entitlementsPath)
+	return permissions{
+		Entitlements: slices.Sorted(maps.Keys(entitlements)),
+		Privacy:      privacy,
+	}
+}
+
 func readInfoPlist() map[string]any {
 	archive, err := zip.OpenReader(ipaPath)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer archive.Close()
+	return readArchivedPlist(findInfoPlist(&archive.Reader, ipaPath))
+}
+
+func findInfoPlist(archive *zip.Reader, packagePath string) *zip.File {
 	index := slices.IndexFunc(archive.File, func(file *zip.File) bool {
 		return infoPlistName.MatchString(file.Name)
 	})
 	if index < 0 {
-		log.Fatal("missing Info.plist in ", ipaPath)
+		log.Fatal("missing Info.plist in ", packagePath)
 	}
-	reader, err := archive.File[index].Open()
+	return archive.File[index]
+}
+
+func readArchivedPlist(file *zip.File) map[string]any {
+	reader, err := file.Open()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -243,10 +269,13 @@ func readInfoPlist() map[string]any {
 	if err != nil {
 		log.Fatal(err)
 	}
-	var info map[string]any
-	_, err = plist.Unmarshal(content, &info)
-	if err != nil {
+	return parsePlist(content)
+}
+
+func parsePlist(content []byte) map[string]any {
+	var values map[string]any
+	if _, err := plist.Unmarshal(content, &values); err != nil {
 		log.Fatal(err)
 	}
-	return info
+	return values
 }

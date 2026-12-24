@@ -281,7 +281,9 @@ final class ContainerStore {
 
     func load() async -> [ContainerCreation.Job] {
         let legacy = await Task.detached {
-            try! FileManager.default.createDirectory(at: Self.containersDirectoryURL, withIntermediateDirectories: true)
+            for directory in Self.containersDirectoryURLs {
+                try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
             Self.moveToTrash(Self.exportDirectoryURL)
             Self.migrateLegacyRoot()
             return Self.legacyRecords()
@@ -390,7 +392,7 @@ final class ContainerStore {
             setup: nil
         )
         let container = Container(id: UUID().uuidString, metadata: metadata)
-        let root = Self.rootURL(for: container.id)
+        let root = Self.rootURL(for: container.id, platform: .linux)
         try await Task.detached {
             try await LinuxRootImageBuilder(root: root).finish()
         }.value
@@ -405,7 +407,7 @@ final class ContainerStore {
         }
         containers.removeAll { $0.id == container.id }
         discard(container.id)
-        Self.moveToTrash(Self.rootURL(for: container.id))
+        Self.moveToTrash(Self.rootURL(for: container.id, platform: container.metadata.platform))
         emptyTrash()
     }
 
@@ -432,9 +434,9 @@ final class ContainerStore {
         }
         switch container.metadata.platform {
         case .linux:
-            try await LinuxRootImage.export(from: Self.rootURL(for: id), to: archiveURL, adding: [Self.archiveMetadataPath: metadata], progress: progress)
+            try await LinuxRootImage.export(from: Self.rootURL(for: id, platform: .linux), to: archiveURL, adding: [Self.archiveMetadataPath: metadata], progress: progress)
         case .macOS:
-            try await ContainerPlatform.requireMacOS().exportVolume(at: Self.rootURL(for: id), to: archiveURL, metadata: metadata, progress: progress)
+            try await ContainerPlatform.requireMacOS().exportVolume(at: Self.rootURL(for: id, platform: .macOS), to: archiveURL, metadata: metadata, progress: progress)
         }
         return archiveURL
     }
@@ -446,7 +448,7 @@ final class ContainerStore {
         let user = container.metadata.defaultUser
         let kernel = linux.effectiveKernel
         return try await Task.detached {
-            let root = Self.rootURL(for: container.id)
+            let root = Self.rootURL(for: container.id, platform: .linux)
             let accounts = try LinuxRootImage.contents(of: "/etc/passwd", at: root).map { String(decoding: $0, as: UTF8.self) } ?? ""
             return try ContainerReadiness(
                 kernel: kernel,
@@ -550,7 +552,7 @@ final class ContainerStore {
         pendingTrashRemoval = Task.detached(priority: .utility) {
             await teardown?.value
             await previous?.value
-            for directory in [Self.containersDirectoryURL, FileManager.default.temporaryDirectory] {
+            for directory in Self.containersDirectoryURLs + [FileManager.default.temporaryDirectory] {
                 for item in Self.items(in: directory, withPrefix: Self.trashPrefix) {
                     try! FileManager.default.removeItem(at: item)
                 }
@@ -562,7 +564,7 @@ final class ContainerStore {
         guard let runtime else {
             throw ContainerError.noMachine
         }
-        let disk = try await runtime.attachDisk(root: Self.rootURL(for: id), readOnly: readOnly)
+        let disk = try await runtime.attachDisk(root: Self.rootURL(for: id, platform: .linux), readOnly: readOnly)
         guard self.runtime === runtime else {
             throw ContainerError.noMachine
         }
@@ -593,12 +595,25 @@ final class ContainerStore {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Containers", isDirectory: true)
     }
 
+    private nonisolated static var macOSContainersDirectoryURL: URL? {
+        switch ContainerPlatform.macOSSupport?.storage {
+        case .unrestricted: containersDirectoryURL
+        case let .shared(shared): shared.appendingPathComponent("Library/Application Support/Containers", isDirectory: true)
+        case .unavailable, nil: nil
+        }
+    }
+
+    private nonisolated static var containersDirectoryURLs: [URL] {
+        Array(Set([containersDirectoryURL, macOSContainersDirectoryURL ?? containersDirectoryURL]))
+    }
+
     private nonisolated static var exportDirectoryURL: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("SwiptermExports", isDirectory: true)
     }
 
-    nonisolated static func rootURL(for id: String) -> URL {
-        containersDirectoryURL.appendingPathComponent(id, isDirectory: true)
+    nonisolated static func rootURL(for id: String, platform: ContainerPlatform) -> URL {
+        let directory = platform == .macOS ? macOSContainersDirectoryURL : nil
+        return (directory ?? containersDirectoryURL).appendingPathComponent(id, isDirectory: true)
     }
 
     nonisolated static func installDirectoryURL(for id: String) -> URL {
@@ -606,7 +621,7 @@ final class ContainerStore {
     }
 
     nonisolated static func dataSize(of container: Container) throws -> Int64 {
-        let root = rootURL(for: container.id)
+        let root = rootURL(for: container.id, platform: container.metadata.platform)
         switch container.metadata.platform {
         case .linux:
             let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])!
@@ -654,7 +669,7 @@ final class ContainerStore {
         }
         let legacyRootURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Root", isDirectory: true)
         guard fm.fileExists(atPath: legacyRootURL.path) else { return }
-        try! fm.moveItem(at: legacyRootURL, to: rootURL(for: UUID().uuidString))
+        try! fm.moveItem(at: legacyRootURL, to: rootURL(for: UUID().uuidString, platform: .linux))
     }
 
     private nonisolated static func legacyRecords() -> (containers: [Container], jobs: [ContainerCreation.Job], files: [URL]) {
@@ -688,18 +703,25 @@ final class ContainerStore {
 
     private nonisolated static func reconcile(containers: [Container], jobs: [String]) -> [String] {
         let ids = containers.map(\.id)
-        for url in items(in: containersDirectoryURL, withPrefix: "") where !url.lastPathComponent.hasPrefix(trashPrefix) {
+        for url in containersDirectoryURLs.flatMap({ items(in: $0, withPrefix: "") }) where !url.lastPathComponent.hasPrefix(trashPrefix) {
             let name = url.lastPathComponent
             let id = name.hasPrefix(installPrefix) ? String(name.dropFirst(installPrefix.count)) : name
             if !jobs.contains(id), name.hasPrefix(installPrefix) || !ids.contains(id) {
                 moveToTrash(url)
             }
         }
-        let missing = containers.filter { !isInstalled(at: rootURL(for: $0.id), platform: $0.metadata.platform) }.map(\.id)
-        for id in missing {
-            moveToTrash(rootURL(for: id))
+        let missing = containers.filter { container in
+            let platform = container.metadata.platform
+            // An installation signed differently may not have access to them.
+            if platform == .macOS, macOSContainersDirectoryURL == nil {
+                return false
+            }
+            return !isInstalled(at: rootURL(for: container.id, platform: platform), platform: platform)
         }
-        return missing
+        for container in missing {
+            moveToTrash(rootURL(for: container.id, platform: container.metadata.platform))
+        }
+        return missing.map(\.id)
     }
 
     nonisolated static func isInstalled(at root: URL, platform: ContainerPlatform) -> Bool {

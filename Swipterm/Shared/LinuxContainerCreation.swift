@@ -68,7 +68,7 @@ extension ContainerCreation {
 
     func provisionLinux(_ metadata: inout ContainerMetadata, console: ConsoleBuffer) async throws {
         let setup = metadata.setup!
-        let root = ContainerStore.rootURL(for: id)
+        let root = ContainerStore.rootURL(for: id, platform: .linux)
         let (release, interpreter) = try await Task.detached {
             let read = { (path: String) in try LinuxRootImage.contents(of: path, at: root) }
             let release = try ContainerStore.osRelease(read: read)

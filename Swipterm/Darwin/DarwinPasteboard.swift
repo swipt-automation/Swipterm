@@ -1,4 +1,4 @@
-#if JAILBREAK
+#if DEBUG || SIDELOAD
     import Foundation
     import SwiptermDarwin
     import UIKit

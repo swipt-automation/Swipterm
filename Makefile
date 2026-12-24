@@ -37,7 +37,7 @@ export_ios:
 archive_sideload:
 	rm -rf build/Swipterm-Sideload.xcarchive
 	xcodebuild archive -skipMacroValidation -derivedDataPath build/DerivedData $(XCODEBUILD_FLAGS) -scheme Swipterm-Sideload -configuration Release -destination 'generic/platform=iOS' -archivePath build/Swipterm-Sideload.xcarchive \
-		CODE_SIGNING_ALLOWED=NO SWIPTERM_BUILD_CONDITION=SIDELOAD | xcbeautify
+		CODE_SIGNING_ALLOWED=NO COPY_PHASE_STRIP=NO SWIPTERM_BUILD_CONDITION=SIDELOAD | xcbeautify
 
 archive_jailbreak:
 	rm -rf build/Swipterm-Jailbreak.xcarchive

@@ -84,7 +84,7 @@ nonisolated struct HostCommands: Sendable {
         #if !DEBUG && !SIDELOAD
             list.append(Command(name: "caffeinate", arguments: "[\(caffeinateModes.map(\.value).joined(separator: "|"))]", description: "Manage background execution"))
         #endif
-        #if JAILBREAK
+        #if DEBUG || SIDELOAD
             list.append(Command(name: "xcode", arguments: xcodeArguments, description: xcodeDescription, platform: .macOS, help: xcodeUsage))
         #endif
         #if DEBUG || SIDELOAD
@@ -248,7 +248,7 @@ nonisolated struct HostCommands: Sendable {
             case "host":
                 return try await handleHost(invocation, arguments: rest)
         #endif
-        #if JAILBREAK
+        #if DEBUG || SIDELOAD
             case "xcode":
                 return try await handleXcode(invocation, arguments: rest)
         #endif
@@ -368,7 +368,7 @@ nonisolated struct HostCommands: Sendable {
             await fonts.bootstrap()
         }
         let needsSystemFonts = words.count >= 2 && words[0] == "font" && words[1] == "use"
-        #if JAILBREAK
+        #if DEBUG || SIDELOAD
             let needsXcodeAccounts = words.count >= 4 && words[0] == "xcode" && words[1] == "account"
                 && (words[2] == "login" || words[2] == "logout")
             let xcodeAccounts = needsXcodeAccounts ? await xcodeAccountCompletionNames() : []
@@ -519,7 +519,7 @@ nonisolated struct HostCommands: Sendable {
                 return hostCompletionCandidates(for: Array(words.dropFirst()))
         #endif
 
-        #if JAILBREAK
+        #if DEBUG || SIDELOAD
             case "xcode":
                 return xcodeCompletionCandidates(for: Array(words.dropFirst()), accounts: state.xcodeAccounts)
         #endif

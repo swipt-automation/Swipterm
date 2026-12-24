@@ -122,7 +122,7 @@ final class HostLocation: NSObject {
     @PerceptionIgnored private let manager = CLLocationManager()
     @PerceptionIgnored private let settings: AppSettings
     #if DEBUG || SIDELOAD
-        @PerceptionIgnored private let backgroundAssertion = UnsandboxedBackgroundAssertion()
+        @PerceptionIgnored private let backgroundAssertion = BackgroundAssertion()
         @PerceptionIgnored private var caffeinateCommands = 0
     #endif
     @PerceptionIgnored private var isUpdating = false
@@ -141,6 +141,11 @@ final class HostLocation: NSObject {
         manager.distanceFilter = CLLocationDistanceMax
         manager.pausesLocationUpdatesAutomatically = false
         manager.delegate = self
+        #if DEBUG || SIDELOAD
+            backgroundAssertion.onActiveChange = { [weak self] in
+                self?.reconcile()
+            }
+        #endif
     }
 
     func updateContainerActive(_ isActive: Bool) {
@@ -315,9 +320,7 @@ final class HostLocation: NSObject {
         let caffeinateWantsUpdate = settings.isCaffeinateEnabled && isContainerActive
         var usesBackgroundAssertion = false
         #if DEBUG || SIDELOAD
-            if UnsandboxedPlatform.isActive {
-                usesBackgroundAssertion = backgroundAssertion.setActive(caffeinateWantsUpdate || caffeinateCommands > 0)
-            }
+            usesBackgroundAssertion = backgroundAssertion.setActive(caffeinateWantsUpdate || caffeinateCommands > 0)
         #endif
         let locationCaffeinate = caffeinateWantsUpdate && !usesBackgroundAssertion
         if locationCaffeinate, !inBackground {

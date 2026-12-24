@@ -47,6 +47,7 @@ struct SwiptermApp: App {
             .environment(services.location)
             #if DEBUG || SIDELOAD
                 .environment(services.jit)
+                .environment(services.certificates)
             #endif
         }
     }
@@ -69,6 +70,9 @@ private struct ContentView: View {
             let sessionManager = services.sessionManager!
             let containers = services.containers
             let creation = containers.creations.first
+            #if DEBUG || SIDELOAD
+                let hasFailed = if case .failed = system.state { true } else { false }
+            #endif
             Group {
                 switch system.state {
                 case .checking:
@@ -125,6 +129,12 @@ private struct ContentView: View {
             #if (DEBUG || SIDELOAD) && (!SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator))
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 services.jit.refresh()
+            }
+            #endif
+            #if DEBUG || SIDELOAD
+            .modifier(CertificateImportFailureModifier(isEnabled: !showSettings && !hasFailed))
+            .onOpenURL { url in
+                services.certificates.handleCallback(url)
             }
             #endif
         }

@@ -541,7 +541,7 @@ final class ContainerSystem {
         let prepareHost = hostBoot.prepare
         let removesLegacyMetadata = store.hasLegacyGuestMetadata(container.id)
         let configuration = LinuxRuntime.Configuration(
-            root: ContainerStore.rootURL(for: container.id),
+            root: ContainerStore.rootURL(for: container.id, platform: .linux),
             kernel: kernel,
             hostname: metadata.name,
             forwarding: portForwarding.forwarding(in: container.id),
@@ -620,7 +620,7 @@ final class ContainerSystem {
     ) async {
         var selectedKernel = kernel ?? linux.effectiveKernel
         if case .release = selectedKernel {
-            let root = ContainerStore.rootURL(for: container.id)
+            let root = ContainerStore.rootURL(for: container.id, platform: .linux)
             let releases = await Task.detached { (try? LinuxRootImage.installedKernels(at: root)) ?? [] }.value
             guard self.generation == generation else { return }
             selectedKernel = selectedKernel.resolved(in: releases)
@@ -653,7 +653,7 @@ final class ContainerSystem {
         defer { end.finish() }
         do {
             let booted = try await ContainerPlatform.requireMacOS().boot(
-                volume: ContainerStore.rootURL(for: container.id),
+                volume: ContainerStore.rootURL(for: container.id, platform: .macOS),
                 hostname: container.metadata.name
             )
             let hostBoot = host.prepareBoot(of: self)
@@ -710,7 +710,7 @@ final class ContainerSystem {
         in container: Container,
         excluding kernel: LinuxRuntime.Configuration.Kernel
     ) -> [ContainerKernel] {
-        let releases = (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: container.id))) ?? []
+        let releases = (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: container.id, platform: .linux))) ?? []
         let failed: ContainerKernel? = switch kernel {
         case .installed:
             releases.first.map(ContainerKernel.release)

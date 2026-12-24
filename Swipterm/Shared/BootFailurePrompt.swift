@@ -28,6 +28,9 @@ private struct BootFailureSheet: View {
         case containers
         case createContainer
         case creation(String)
+        #if DEBUG || SIDELOAD
+            case developerCertificate
+        #endif
     }
 
     let failure: ContainerSystem.BootFailure
@@ -40,6 +43,9 @@ private struct BootFailureSheet: View {
     @State private var kernelsHeight: CGFloat?
     @State private var containersHeight: CGFloat?
     @State private var createContainerHeight: CGFloat?
+    #if DEBUG || SIDELOAD
+        @State private var developerCertificateHeight: CGFloat?
+    #endif
     @State private var navBarHeight: CGFloat = 56
     @State private var newContainerDraft = SetupDraft()
     @State private var isImportingContainer = false
@@ -57,6 +63,9 @@ private struct BootFailureSheet: View {
         case .containers: containersHeight
         case .createContainer: createContainerHeight
         case .creation: UIScreen.main.bounds.height
+        #if DEBUG || SIDELOAD
+            case .developerCertificate: developerCertificateHeight
+        #endif
         case nil: formHeight
         }
         if let height {
@@ -82,6 +91,14 @@ private struct BootFailureSheet: View {
                         } label: {
                             Label("Retry", systemImage: "arrow.clockwise")
                         }
+
+                        #if DEBUG || SIDELOAD
+                            if failure.platform == .macOS, DarwinSupport.shared?.extensions != nil {
+                                NavigationLinkCompat(value: Route.developerCertificate, path: $path) {
+                                    Label("Developer Certificate", systemImage: "signature")
+                                }
+                            }
+                        #endif
 
                         if !failure.kernelAlternatives.isEmpty {
                             NavigationLinkCompat(value: Route.kernels, path: $path) {
@@ -129,6 +146,11 @@ private struct BootFailureSheet: View {
                                 ProvisioningView(creation: creation)
                                     .id(creation.attempt)
                             }
+                        #if DEBUG || SIDELOAD
+                            case .developerCertificate:
+                                DeveloperCertificateView()
+                                    .modifier(FormHeightReaderModifier(formHeight: $developerCertificateHeight, navBarHeight: $navBarHeight))
+                        #endif
                         }
                     }
                 }
@@ -140,6 +162,9 @@ private struct BootFailureSheet: View {
             }
             .presentationDetentsCompat(activeDetents, dragIndicator: .hidden)
             .interactiveDismissDisabled()
+            #if DEBUG || SIDELOAD
+                .modifier(CertificateImportFailureModifier(isEnabled: true))
+            #endif
         }
     }
 }

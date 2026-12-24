@@ -65,7 +65,7 @@
         },
         "en" : {
           "stringUnit" : {
-            "state" : "new",
+            "state" : "translated",
             "value" : "Linux programs in Swipterm can connect to devices on your local network and accept connections from them."
           }
         },

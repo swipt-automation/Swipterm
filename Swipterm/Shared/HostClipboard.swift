@@ -245,7 +245,12 @@ final nonisolated class HostClipboard: LinuxClipboard, @unchecked Sendable {
 final nonisolated class HostPasteStaging: @unchecked Sendable {
     static let guestDirectory = "/run/host/paste"
     static var hostDirectory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("SwiptermPaste", isDirectory: true)
+        let temporaryDirectory = if case let .shared(shared) = ContainerPlatform.macOSSupport?.storage {
+            shared.appendingPathComponent("tmp", isDirectory: true)
+        } else {
+            FileManager.default.temporaryDirectory
+        }
+        return temporaryDirectory.appendingPathComponent("SwiptermPaste", isDirectory: true)
     }
 
     private static let staleFileAge: TimeInterval = 24 * 60 * 60

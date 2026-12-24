@@ -137,7 +137,7 @@ func (p buildProducts) writeIPA(stagingDir, outputPath string) error {
 	if err := copyAppBundle(p.app, appDir); err != nil {
 		return err
 	}
-	if err := codesignAppBundle(appDir, entitlementsPath); err != nil {
+	if err := codesignAppBundle(appDir, sideloadEntitlements); err != nil {
 		return err
 	}
 	return writeAppZip(appDir, outputPath)
@@ -188,6 +188,15 @@ func (p buildProducts) stageJailbreakApp(stagingDir string) (appDir string, info
 	if err := copyAppBundle(p.app, appDir); err != nil {
 		return "", nil, err
 	}
+	extensions, err := appExtensions(appDir)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, extension := range extensions {
+		if err := os.RemoveAll(extension); err != nil {
+			return "", nil, err
+		}
+	}
 	for _, tool := range p.tools {
 		content, err := os.ReadFile(tool)
 		if err != nil {
@@ -229,10 +238,10 @@ func copyAppBundle(sourceDir, destinationDir string) error {
 		if err != nil {
 			return err
 		}
-		if rel == "_CodeSignature" {
+		switch entry.Name() {
+		case "_CodeSignature":
 			return filepath.SkipDir
-		}
-		if rel == "embedded.mobileprovision" {
+		case "embedded.mobileprovision":
 			return nil
 		}
 		targetPath := filepath.Join(destinationDir, rel)
@@ -260,9 +269,31 @@ func copyAppBundle(sourceDir, destinationDir string) error {
 	})
 }
 
+func appExtensions(appDir string) ([]string, error) {
+	return filepath.Glob(filepath.Join(appDir, "PlugIns", "*.appex"))
+}
+
+func extensionEntitlements(extension string) string {
+	name := strings.TrimSuffix(filepath.Base(extension), ".appex")
+	return filepath.Join(name, name+".entitlements")
+}
+
 func codesignAppBundle(appDir, entitlementsFile string) error {
+	extensions, err := appExtensions(appDir)
+	if err != nil {
+		return err
+	}
+	for _, extension := range extensions {
+		if err := codesignBundle(extension, extensionEntitlements(extension)); err != nil {
+			return err
+		}
+	}
+	return codesignBundle(appDir, entitlementsFile)
+}
+
+func codesignBundle(bundleDir, entitlementsFile string) error {
 	// Embedded Swift compatibility dylibs carry Apple's signature, which jailbroken iOS rejects outside system paths.
-	frameworksDir := filepath.Join(appDir, "Frameworks")
+	frameworksDir := filepath.Join(bundleDir, "Frameworks")
 	if entries, err := os.ReadDir(frameworksDir); err == nil {
 		for _, entry := range entries {
 			name := entry.Name()
@@ -276,7 +307,7 @@ func codesignAppBundle(appDir, entitlementsFile string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return codesign("--force", "--sign", "-", "--timestamp=none", "--entitlements", entitlementsFile, appDir)
+	return codesign("--force", "--sign", "-", "--timestamp=none", "--entitlements", entitlementsFile, bundleDir)
 }
 
 func codesign(args ...string) error {

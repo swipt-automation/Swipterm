@@ -15,6 +15,7 @@ final class AppServices {
     private(set) var sessionManager: TerminalSessionManager!
     #if DEBUG || SIDELOAD
         let jit: SwiptJIT
+        let certificates = DeveloperCertificateStore()
     #endif
 
     init() {

@@ -14,9 +14,15 @@ struct SettingsView: View {
             NavigationStackCompat(path: $path) {
                 Form {
                     #if DEBUG || SIDELOAD
-                        if store.activeContainer?.metadata.platform == .linux {
+                        let isLinuxActive = store.activeContainer?.metadata.platform == .linux
+                        if isLinuxActive || AppSigning.teamIdentifier != nil {
                             Section("Engine") {
-                                JITRow()
+                                if isLinuxActive {
+                                    JITRow()
+                                }
+                                if AppSigning.teamIdentifier != nil {
+                                    DeveloperCertificateRow()
+                                }
                             }
                         }
                     #endif
@@ -52,6 +58,9 @@ struct SettingsView: View {
                 })
             }
             .interactiveDismissDisabled(!store.exportProgress.isEmpty)
+            #if DEBUG || SIDELOAD
+                .modifier(CertificateImportFailureModifier(isEnabled: true))
+            #endif
         }
     }
 }

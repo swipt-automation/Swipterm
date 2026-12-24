@@ -66,13 +66,13 @@
             }
         }
 
-        private static func connect() throws -> (connection: Int32, assertion: UnsandboxedBackgroundAssertion) {
+        private static func connect() throws -> (connection: Int32, assertion: BackgroundAssertion) {
             if let connection = try? CommandLineConnection.connect() {
-                let assertion = try UnsandboxedBackgroundAssertion(processID: CommandLineConnection.peerProcess(of: connection))
+                let assertion = try BackgroundAssertion(processID: CommandLineConnection.peerProcess(of: connection))
                 assertion.setActive(true)
                 return (connection, assertion)
             }
-            let assertion = try UnsandboxedBackgroundAssertion(processID: launch())
+            let assertion = try BackgroundAssertion(processID: launch())
             assertion.setActive(true)
             let deadline = Date(timeIntervalSinceNow: launchTimeout)
             while true {

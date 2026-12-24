@@ -1,4 +1,4 @@
-#if JAILBREAK
+#if DEBUG || SIDELOAD
     import Foundation
     import SwiptermDarwin
     import SwiptermKit
@@ -10,7 +10,7 @@
         func provision(_ metadata: ContainerMetadata, for creation: ContainerCreation, console: ConsoleBuffer) async throws {
             let setup = metadata.setup!
             let user = metadata.defaultUser
-            let volume = ContainerStore.rootURL(for: creation.id)
+            let volume = ContainerStore.rootURL(for: creation.id, platform: .macOS)
             try await createUser(user, password: setup.password, shell: setup.software.macOSLoginShell, in: volume)
             let container = try await start(volume, hostname: metadata.name)
             do {
@@ -84,7 +84,7 @@
             environment["SHELL"] = "/bin/bash"
             environment["HOMEBREW_NO_ASK"] = "1"
             environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
-            let (terminal, slave) = try PTY.open(size: creation.terminalSize)
+            let (terminal, slave) = try container.runtime.openTerminal(size: creation.terminalSize)
             let configuration = DarwinProcess.Configuration(
                 user: user,
                 executablePath: "\(MacOSSoftware.homebrewPrefix)/bin/brew",

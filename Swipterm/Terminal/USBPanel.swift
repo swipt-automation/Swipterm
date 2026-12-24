@@ -145,20 +145,6 @@ struct USBPanel: View {
     }
 }
 
-private extension AlertState {
-    static var noLocalNetworkAccess: AlertState {
-        AlertState(
-            title: String(localized: "No Local Network Access"),
-            actions: [
-                AlertState.Action(label: String(localized: "Open Settings"), role: nil) {
-                    UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
-                },
-                AlertState.Action(label: String(localized: "OK"), role: .cancel) {},
-            ]
-        )
-    }
-}
-
 private struct USBDeviceRow: View {
     let device: USBDevice
     @Binding var isOn: Bool

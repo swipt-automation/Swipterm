@@ -216,7 +216,7 @@ final class ContainerCreation: Identifiable {
         store.emptyTrash(after: Task {
             await task?.value
             ContainerStore.moveToTrash(ContainerStore.installDirectoryURL(for: id))
-            ContainerStore.moveToTrash(ContainerStore.rootURL(for: id))
+            ContainerStore.moveToTrash(self.rootURL)
         })
     }
 
@@ -251,8 +251,7 @@ final class ContainerCreation: Identifiable {
     }
 
     private func install(from source: Job.Source, console: ConsoleBuffer) async throws {
-        let root = ContainerStore.rootURL(for: id)
-        if !isInstalled(at: root) {
+        if !isInstalled(at: rootURL) {
             let directory = ContainerStore.installDirectoryURL(for: id)
             let imageURL = directory.appendingPathComponent("root", isDirectory: true)
             if !isInstalled(at: imageURL) {
@@ -269,13 +268,17 @@ final class ContainerCreation: Identifiable {
                     try await importContainer(from: source, at: imageURL, console: console)
                 }
             }
-            try FileManager.default.moveItem(at: imageURL, to: root)
+            try FileManager.default.moveItem(at: imageURL, to: rootURL)
             ContainerStore.moveToTrash(directory)
             store.emptyTrash()
         }
         try Task.checkCancellation()
         store.install(job)
         job = Job(id: id, source: nil, metadata: job.metadata)
+    }
+
+    private var rootURL: URL {
+        ContainerStore.rootURL(for: id, platform: job.metadata?.platform ?? .linux)
     }
 
     private func isInstalled(at url: URL) -> Bool {

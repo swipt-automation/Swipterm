@@ -1,4 +1,4 @@
-#if JAILBREAK
+#if DEBUG || SIDELOAD
     import Foundation
     import SwiptermDarwin
 
@@ -8,9 +8,11 @@
         let runtime: DarwinRuntime
         let platform = ContainerPlatform.macOS
         let fileSystem: any GuestFileSystem
+        private let storage: MacOSStorage
 
-        init(_ runtime: DarwinRuntime) {
+        init(_ runtime: DarwinRuntime, storage: MacOSStorage) {
             self.runtime = runtime
+            self.storage = storage
             fileSystem = DarwinGuestFileSystem(fileSystem: runtime.fileSystem)
         }
 
@@ -35,6 +37,12 @@
         }
 
         func mount(_ hostDirectory: URL, at guestPath: String, readOnly: Bool) async throws {
+            if case let .shared(shared) = storage {
+                let path = hostDirectory.resolvingSymlinksInPath().path
+                guard path.hasPrefix(shared.resolvingSymlinksInPath().path + "/") else {
+                    throw HostMountError.inaccessibleToMacOS
+                }
+            }
             try await runtime.mount(
                 hostDirectory,
                 at: guestPath,
@@ -49,7 +57,7 @@
         }
 
         func openSession(_ request: GuestSession.Request) async throws -> GuestSession {
-            let (terminal, slave) = try PTY.open(size: request.size)
+            let (terminal, slave) = try runtime.openTerminal(size: request.size)
             defer { Darwin.close(slave) }
             do {
                 let process = try await spawnShell(
@@ -67,14 +75,16 @@
             }
         }
 
-        func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
-            let process = try await spawnShell(command, as: user, in: directory, environment: [:], standardIO: standardIO, startsSession: false)
-            return await withTaskCancellationHandler {
-                await process.termination
-            } onCancel: {
-                try? process.send(ProcessSignal(rawValue: SIGHUP))
-            }.exitStatus
-        }
+        #if JAILBREAK
+            func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
+                let process = try await spawnShell(command, as: user, in: directory, environment: [:], standardIO: standardIO, startsSession: false)
+                return await withTaskCancellationHandler {
+                    await process.termination
+                } onCancel: {
+                    try? process.send(ProcessSignal(rawValue: SIGHUP))
+                }.exitStatus
+            }
+        #endif
 
         private func spawnShell(
             _ command: String?,

@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swipt-automation/swipterm-darwin-system",
       "state" : {
-        "revision" : "bd7912426f6383a6c7dff9abb6a9452fd5c44660",
-        "version" : "0.1.2026122401"
+        "revision" : "e64df6530d860d261a4cf3cc6f04ac9a50a9e4bb",
+        "version" : "0.1.2026122402"
       }
     },
     {
@@ -69,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swipt-automation/SwiptermKit",
       "state" : {
-        "revision" : "0499cb8cd529fdb179246e958686b0d3f437849e",
-        "version" : "0.2.2026122401"
+        "revision" : "404f778d90d25d70dd36949c6a3998eec0b0c601",
+        "version" : "0.2.2026122403"
       }
     }
   ],

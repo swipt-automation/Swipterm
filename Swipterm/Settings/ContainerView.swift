@@ -164,7 +164,7 @@ struct ContainerView: View {
                 let (size, kernels) = await Task.detached(priority: .utility) {
                     let size = try? ContainerStore.dataSize(of: container)
                     let kernels: [String]? = container.metadata.platform.hasDisk
-                        ? (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: container.id))) ?? []
+                        ? (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: container.id, platform: .linux))) ?? []
                         : nil
                     return (size, kernels)
                 }.value

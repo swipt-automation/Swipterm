@@ -28,6 +28,18 @@ struct AlertState {
         }
         self.init(title: failure, message: message, actions: actions)
     }
+
+    static var noLocalNetworkAccess: AlertState {
+        AlertState(
+            title: String(localized: "No Local Network Access"),
+            actions: [
+                Action(label: String(localized: "Open Settings"), role: nil) {
+                    UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                },
+                Action(label: String(localized: "OK"), role: .cancel) {},
+            ]
+        )
+    }
 }
 
 extension View {

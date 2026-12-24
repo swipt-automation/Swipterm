@@ -1,4 +1,4 @@
-#if JAILBREAK
+#if DEBUG || SIDELOAD
     import CoreFoundation
     import CryptoKit
     import Darwin
@@ -109,28 +109,8 @@
             "x-apple-id-session-id": "X-Apple-ID-Session-Id",
         ]
 
-        static let isSupported: Bool = {
-            #if targetEnvironment(simulator)
-                return false
-            #else
-                let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-                guard let createSymbol = dlsym(rtldDefault, "SecTaskCreateFromSelf"),
-                      let copySymbol = dlsym(rtldDefault, "SecTaskCopyValueForEntitlement")
-                else {
-                    return false
-                }
-                typealias SecTaskCreate = @convention(c) (CFAllocator?) -> Unmanaged<CFTypeRef>?
-                typealias SecTaskCopy = @convention(c) (CFTypeRef, CFString, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFTypeRef>?
-                let create = unsafeBitCast(createSymbol, to: SecTaskCreate.self)
-                let copy = unsafeBitCast(copySymbol, to: SecTaskCopy.self)
-                guard let task = create(nil)?.takeRetainedValue(),
-                      let value = copy(task, "com.apple.authkit.client.private" as CFString, nil)?.takeRetainedValue()
-                else {
-                    return false
-                }
-                return (value as? Bool) == true
-            #endif
-        }()
+        static let isSupported: Bool =
+            (AppEntitlements.value(for: "com.apple.authkit.client.private") as? Bool) == true
 
         static func signIn(
             username: String,

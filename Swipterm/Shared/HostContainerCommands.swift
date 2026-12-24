@@ -217,7 +217,7 @@ nonisolated extension HostCommands {
                 return allContainers.filter { $0.platform.hasDisk && $0.name.hasPrefix(current) }.map { ($0.name, "Container") }
             }
             if positional.count == 1, let match = allContainers.first(where: { $0.platform.hasDisk && $0.name == positional[0] }) {
-                let releases = (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: match.id))) ?? []
+                let releases = (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: match.id, platform: .linux))) ?? []
                 var kernels = [("swipterm", "Swipterm built-in kernel")]
                 if !releases.isEmpty {
                     kernels.append(("container", "Latest installed kernel"))
@@ -610,7 +610,7 @@ nonisolated extension HostCommands {
         var linux = try Self.requireLinux(container)
         let containerID = container.id
         let installedKernels = await Task.detached {
-            (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: containerID))) ?? []
+            (try? LinuxRootImage.installedKernels(at: ContainerStore.rootURL(for: containerID, platform: .linux))) ?? []
         }.value
 
         if positional.count <= 1 {

@@ -19,6 +19,9 @@ struct SetupView: View {
     @Environment(LinuxDistributionCatalogStore.self) private var catalog
     @Environment(ContainerSystem.self) private var system
     @Environment(ContainerStore.self) private var store
+    #if DEBUG || SIDELOAD
+        @Environment(DeveloperCertificateStore.self) private var certificates
+    #endif
 
     @State private var showFileImporter = false
     @State private var importsContainer = false
@@ -57,7 +60,7 @@ struct SetupView: View {
                     }
                 }
 
-                Section("Configuration") {
+                Section {
                     if draft.platform == .linux, draft.linux.distribution?.kernelSource != KernelSource.none {
                         Picker("Kernel", selection: clearingFocus($draft.linux.kernel)) {
                             Text(verbatim: "Swipterm").tag(ContainerKernel.swipterm)
@@ -67,6 +70,9 @@ struct SetupView: View {
                     #if DEBUG || SIDELOAD
                         if isInitialSetup, draft.platform == .linux {
                             JITRow()
+                        }
+                        if draft.platform == .macOS, DarwinSupport.shared?.extensions != nil {
+                            DeveloperCertificateRow()
                         }
                     #endif
                     if isInitialSetup {
@@ -83,6 +89,12 @@ struct SetupView: View {
                         } label: {
                             softwareLabel
                         }
+                    }
+                } header: {
+                    Text("Configuration")
+                } footer: {
+                    if let platformFailure {
+                        Text(platformFailure)
                     }
                 }
 
@@ -357,8 +369,17 @@ struct SetupView: View {
         }
     }
 
+    private var platformFailure: String? {
+        #if DEBUG || SIDELOAD
+            if draft.platform == .macOS {
+                return DarwinSupport.shared?.extensions?.failure(with: certificates.certificate)?.localizedDescription
+            }
+        #endif
+        return nil
+    }
+
     private var canInstall: Bool {
-        guard draft.platform == .linux else { return true }
+        guard draft.platform == .linux else { return platformFailure == nil }
         let linux = draft.linux
         return switch linux.source {
         case .distribution:

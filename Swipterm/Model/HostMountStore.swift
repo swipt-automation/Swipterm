@@ -117,6 +117,7 @@ nonisolated enum HostMountError: LocalizedError {
     case ambiguousHostPath(String, [String])
     case hostDirectoryMissing(String)
     case notADirectory(String)
+    case inaccessibleToMacOS
 
     var errorDescription: String? {
         switch self {
@@ -134,6 +135,8 @@ nonisolated enum HostMountError: LocalizedError {
             String(localized: "\(path) doesn’t exist on this device.")
         case let .notADirectory(path):
             String(localized: "\(path) isn’t a directory.")
+        case .inaccessibleToMacOS:
+            String(localized: "macOS containers can’t access folders outside Swipterm unless the device is jailbroken.")
         }
     }
 }

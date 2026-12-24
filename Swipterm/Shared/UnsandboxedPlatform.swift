@@ -1,7 +1,6 @@
 #if DEBUG || SIDELOAD
     import Darwin
     import Foundation
-    import ObjectiveC
     import os
 
     nonisolated enum UnsandboxedPlatform {
@@ -11,22 +10,7 @@
             #if targetEnvironment(simulator)
                 return false
             #else
-                let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-                guard let createSymbol = dlsym(rtldDefault, "SecTaskCreateFromSelf"),
-                      let copySymbol = dlsym(rtldDefault, "SecTaskCopyValueForEntitlement")
-                else {
-                    return false
-                }
-                typealias SecTaskCreate = @convention(c) (CFAllocator?) -> Unmanaged<CFTypeRef>?
-                typealias SecTaskCopy = @convention(c) (CFTypeRef, CFString, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFTypeRef>?
-                let create = unsafeBitCast(createSymbol, to: SecTaskCreate.self)
-                let copy = unsafeBitCast(copySymbol, to: SecTaskCopy.self)
-                guard let task = create(nil)?.takeRetainedValue(),
-                      let value = copy(task, "com.apple.private.security.no-sandbox" as CFString, nil)?.takeRetainedValue()
-                else {
-                    return false
-                }
-                return (value as? Bool) == true
+                return AppEntitlements.value(for: "com.apple.private.security.no-sandbox") as? Bool == true
             #endif
         }()
 
@@ -88,124 +72,6 @@
                     logger.error("CoreTelephony data policy update failed: \(status)")
                 }
             }
-        }
-    }
-
-    final class UnsandboxedBackgroundAssertion {
-        private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "background")
-
-        /// com.apple.webkit/MediaPlayback grants unbounded background CPU, Jetsam band 100, Active base memory limit, background GPU access, and idle-sleep prevention without an expiration timer (LifecyclePolicy/DomainAttributes/com.apple.webkit.plist).
-        private final class Handle {
-            private typealias Invalidate = @convention(c) (AnyObject, Selector) -> Void
-            private typealias IsValid = @convention(c) (AnyObject, Selector) -> Bool
-
-            private static let framework = dlopen(
-                "/System/Library/PrivateFrameworks/RunningBoardServices.framework/RunningBoardServices",
-                RTLD_NOW
-            )
-
-            private let object: AnyObject
-            private let invalidateSelector: Selector
-            private let invalidateMethod: Invalidate
-            private let isValidSelector: Selector
-            private let isValidMethod: IsValid
-
-            init?(processID: pid_t) {
-                guard Self.framework != nil,
-                      let targetClass = NSClassFromString("RBSTarget"),
-                      let attributeClass = NSClassFromString("RBSDomainAttribute"),
-                      let assertionClass = NSClassFromString("RBSAssertion")
-                else { return nil }
-
-                typealias Target = @convention(c) (AnyObject, Selector, Int32) -> Unmanaged<AnyObject>?
-                typealias Attribute = @convention(c) (AnyObject, Selector, AnyObject, AnyObject) -> Unmanaged<AnyObject>?
-                typealias Allocate = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
-                typealias Initialize = @convention(c) (AnyObject, Selector, AnyObject, AnyObject, AnyObject) -> Unmanaged<AnyObject>?
-                typealias Acquire = @convention(c) (AnyObject, Selector, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
-
-                guard let (targetSelector, targetIMP) = Self.method(targetClass, "targetWithPid:", classMethod: true),
-                      let (attributeSelector, attributeIMP) = Self.method(attributeClass, "attributeWithDomain:name:", classMethod: true),
-                      let (allocSelector, allocIMP) = Self.method(assertionClass, "alloc", classMethod: true),
-                      let (initSelector, initIMP) = Self.method(assertionClass, "initWithExplanation:target:attributes:"),
-                      let (acquireSelector, acquireIMP) = Self.method(assertionClass, "acquireWithError:"),
-                      let (invalidateSelector, invalidateIMP) = Self.method(assertionClass, "invalidate"),
-                      let (isValidSelector, isValidIMP) = Self.method(assertionClass, "isValid"),
-                      let target = unsafeBitCast(targetIMP, to: Target.self)(targetClass as AnyObject, targetSelector, processID)?.takeUnretainedValue(),
-                      let attribute = unsafeBitCast(attributeIMP, to: Attribute.self)(
-                          attributeClass as AnyObject,
-                          attributeSelector,
-                          "com.apple.webkit" as NSString,
-                          "MediaPlayback" as NSString
-                      )?.takeUnretainedValue(),
-                      let allocated = unsafeBitCast(allocIMP, to: Allocate.self)(assertionClass as AnyObject, allocSelector)?.takeUnretainedValue(),
-                      let object = unsafeBitCast(initIMP, to: Initialize.self)(
-                          allocated,
-                          initSelector,
-                          "Swipterm Linux runtime" as NSString,
-                          target,
-                          [attribute] as NSArray
-                      )?.takeRetainedValue()
-                else { return nil }
-
-                var failure: NSError?
-                guard unsafeBitCast(acquireIMP, to: Acquire.self)(object, acquireSelector, &failure) else {
-                    if let failure {
-                        UnsandboxedBackgroundAssertion.logger.error("RBSAssertion acquire failed: \(failure, privacy: .public)")
-                    }
-                    return nil
-                }
-                self.object = object
-                self.invalidateSelector = invalidateSelector
-                invalidateMethod = unsafeBitCast(invalidateIMP, to: Invalidate.self)
-                self.isValidSelector = isValidSelector
-                isValidMethod = unsafeBitCast(isValidIMP, to: IsValid.self)
-            }
-
-            var isValid: Bool {
-                isValidMethod(object, isValidSelector)
-            }
-
-            func invalidate() {
-                invalidateMethod(object, invalidateSelector)
-            }
-
-            private static func method(_ type: AnyClass, _ name: String, classMethod: Bool = false) -> (Selector, IMP)? {
-                let selector = NSSelectorFromString(name)
-                guard let method = classMethod ? class_getClassMethod(type, selector) : class_getInstanceMethod(type, selector) else {
-                    return nil
-                }
-                return (selector, method_getImplementation(method))
-            }
-        }
-
-        private let processID: pid_t
-        private var handle: Handle?
-
-        init(processID: pid_t = getpid()) {
-            self.processID = processID
-        }
-
-        var isActive: Bool {
-            handle?.isValid == true
-        }
-
-        @discardableResult
-        func setActive(_ wantsActive: Bool) -> Bool {
-            guard UnsandboxedPlatform.isActive else { return false }
-            if !wantsActive {
-                handle?.invalidate()
-                handle = nil
-                UnsandboxedPlatform.removeMemoryLimit()
-                return false
-            }
-            if let handle, handle.isValid {
-                UnsandboxedPlatform.removeMemoryLimit()
-                return true
-            }
-            handle?.invalidate()
-            handle = Handle(processID: processID)
-            UnsandboxedPlatform.removeMemoryLimit()
-            return isActive
         }
     }
 #endif

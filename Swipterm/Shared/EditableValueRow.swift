@@ -9,31 +9,10 @@
         var keyboard = UIKeyboardType.default
         let save: (String) -> Void
 
-        @State private var draft = ""
         @State private var isEditing = false
 
         var body: some View {
-            if #available(iOS 16, *) {
-                row
-                    .alert(title, isPresented: $isEditing) {
-                        TextField(title, text: $draft)
-                            .keyboardType(keyboard)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Cancel", role: .cancel) {}
-                        Button("OK") { save(draft) }
-                    }
-            } else {
-                row
-                    .background {
-                        LegacyValueAlert(title: title, value: value, keyboard: keyboard, isPresented: $isEditing, save: save)
-                    }
-            }
-        }
-
-        private var row: some View {
             Button {
-                draft = value
                 isEditing = true
             } label: {
                 LabeledContentCompat {
@@ -47,6 +26,53 @@
                 }
             }
             .foregroundStyle(.primary)
+            .valueAlert(title, value: value, keyboard: keyboard, isPresented: $isEditing, save: save)
+        }
+    }
+
+    extension View {
+        func valueAlert(
+            _ title: String,
+            value: String = "",
+            keyboard: UIKeyboardType = .default,
+            isPresented: Binding<Bool>,
+            save: @escaping (String) -> Void
+        ) -> some View {
+            modifier(ValueAlertModifier(title: title, value: value, keyboard: keyboard, isPresented: isPresented, save: save))
+        }
+    }
+
+    private struct ValueAlertModifier: ViewModifier {
+        let title: String
+        let value: String
+        let keyboard: UIKeyboardType
+        @Binding var isPresented: Bool
+        let save: (String) -> Void
+
+        @State private var draft = ""
+
+        func body(content: Content) -> some View {
+            if #available(iOS 16, *) {
+                content
+                    .onChangeCompat(of: isPresented) { isPresented in
+                        if isPresented {
+                            draft = value
+                        }
+                    }
+                    .alert(title, isPresented: $isPresented) {
+                        TextField(title, text: $draft)
+                            .keyboardType(keyboard)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Cancel", role: .cancel) {}
+                        Button("OK") { save(draft) }
+                    }
+            } else {
+                content
+                    .background {
+                        LegacyValueAlert(title: title, value: value, keyboard: keyboard, isPresented: $isPresented, save: save)
+                    }
+            }
         }
     }
 

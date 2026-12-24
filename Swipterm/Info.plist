@@ -10,11 +10,30 @@
 	</dict>
 	<key>SBAppUsesLocalNotifications</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.nekohasekai.swipterm</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>swipterm</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>sidestore</string>
+	</array>
 #endif
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_swipt._tcp</string>
 		<string>_adb-tls-connect._tcp</string>
+#if defined(DEBUG) || defined(SIDELOAD)
+		<string>_ssh._tcp</string>
+		<string>_device-info._tcp</string>
+#endif
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Swipterm uses your approximate location to keep running in the background. Linux programs in Swipterm can also access your location.</string>

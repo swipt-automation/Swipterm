@@ -5,8 +5,8 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
     case macOS = "macos"
 
     static let macOSSupport: (any MacOSSupport)? = {
-        #if JAILBREAK
-            return DarwinSupport()
+        #if DEBUG || SIDELOAD
+            return DarwinSupport.shared
         #else
             return nil
         #endif
@@ -41,7 +41,16 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
     }
 }
 
+/// Which files of the device macOS containers can use.
+nonisolated enum MacOSStorage: Sendable {
+    case unrestricted
+    case shared(URL)
+    case unavailable
+}
+
 nonisolated protocol MacOSSupport: Sendable {
+    var storage: MacOSStorage { get }
+
     func createVolume(at url: URL) throws
     func importVolume(from archive: URL, to url: URL, progress: @escaping @Sendable (Double) -> Void) async throws
     func exportVolume(at url: URL, to archive: URL, metadata: Data, progress: @escaping @Sendable (Double) -> Void) async throws
