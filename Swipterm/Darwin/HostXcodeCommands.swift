@@ -5,20 +5,15 @@
     import UniformTypeIdentifiers
 
     nonisolated extension HostCommands {
-        static let xcodeArguments = XcodeAccountAuth.isSupported ? "<command>" : "install [<file.xip>]"
-        static let xcodeDescription = XcodeAccountAuth.isSupported ? "Install Xcode or manage accounts" : "Install or update Xcode"
+        static let xcodeArguments = "<command>"
+        static let xcodeDescription = "Install Xcode or manage accounts"
 
-        static let xcodeUsage: String = {
-            if XcodeAccountAuth.isSupported {
-                return usage("swipterm xcode <command>", [
-                    ("commands", [
-                        ("install [<file.xip>]", "Install or update Xcode from an archive"),
-                        ("account [<command>]", "Manage Xcode developer accounts"),
-                    ]),
-                ])
-            }
-            return xcodeInstallUsage
-        }()
+        static let xcodeUsage = usage("swipterm xcode <command>", [
+            ("commands", [
+                ("install [<file.xip>]", "Install or update Xcode from an archive"),
+                ("account [<command>]", "Manage Xcode developer accounts"),
+            ]),
+        ])
 
         private static let xcodeInstallUsage = usage("swipterm xcode install [<file.xip>]", [
             ("install or update Xcode", [
@@ -32,8 +27,17 @@
                 ("list", "List signed-in Xcode accounts (default)"),
                 ("login [<account>]", "Sign in with an Apple Account"),
                 ("logout <account>", "Remove a signed-in Xcode account"),
+                ("server [<address>]", "Show or change the anisette server"),
             ]),
         ])
+
+        /// Public servers that run the software of macOS. Apple rejects what those with the software of other systems create.
+        private static let anisetteServers: [(value: String, description: String)] = [
+            ("ani.iloader.app", "iloader"),
+            ("ani3.stikstore.app", "StikStore"),
+            ("mac-ani.jkcoxson.com", "jkcoxson"),
+            ("new.ani.sidestore.io", "SideStore"),
+        ]
 
         static func xcodeCompletionCandidates(
             for words: [String],
@@ -48,19 +52,17 @@
                 if current.hasPrefix("-") {
                     return helpFlags.filter { $0.value.hasPrefix(current) }
                 }
-                var commands: [(value: String, description: String)] = [
+                let commands: [(value: String, description: String)] = [
                     ("install", "Install or update Xcode from an archive"),
+                    ("account", "Manage Xcode developer accounts"),
                 ]
-                if XcodeAccountAuth.isSupported {
-                    commands.append(("account", "Manage Xcode developer accounts"))
-                }
                 return commands.filter { $0.value.hasPrefix(current) }
             }
             switch words[0] {
             case "install":
                 guard words.count == 2, current.hasPrefix("-") else { return [] }
                 return helpFlags.filter { $0.value.hasPrefix(current) }
-            case "account" where XcodeAccountAuth.isSupported:
+            case "account":
                 if words.count == 2 {
                     if current.hasPrefix("-") {
                         return helpFlags.filter { $0.value.hasPrefix(current) }
@@ -69,6 +71,7 @@
                         ("list", "List signed-in Xcode accounts"),
                         ("login", "Sign in with an Apple Account"),
                         ("logout", "Remove a signed-in Xcode account"),
+                        ("server", "Show or change the anisette server"),
                     ]
                     return actions.filter { $0.value.hasPrefix(current) }
                 }
@@ -80,6 +83,9 @@
                         return accounts
                             .filter { $0.localizedCaseInsensitiveContains(current) || current.isEmpty }
                             .map { ($0, "Xcode account") }
+                    }
+                    if words[1] == "server" {
+                        return anisetteServers.filter { $0.value.hasPrefix(current) }
                     }
                 }
                 return []
@@ -165,13 +171,6 @@
                 try await invocation.standardOutput.write(Data(Self.xcodeAccountUsage.utf8))
                 return 0
             }
-            guard XcodeAccountAuth.isSupported else {
-                try await invocation.standardError.write(
-                    Data("swipterm xcode account: Apple Account management requires a jailbroken or TrollStore installation\n".utf8)
-                )
-                return 1
-            }
-
             let action = subcommand ?? "list"
             if let first = rest.first, first == "-h" || first == "--help" {
                 try await invocation.standardOutput.write(Data(Self.xcodeAccountUsage.utf8))
@@ -210,6 +209,21 @@
                 let console = await XcodeTerminalConsole(invocation)
                 do {
                     let (container, user) = try await activeDarwinContainer()
+                    let virtualMac = try await container.runtime.virtualMac(of: user)
+                    // Like the Xcode of the container, which uses the virtual Mac of its user if there is one.
+                    let anisette: any AnisetteProvider = if SystemAnisette.isAvailable, !virtualMac.isRegistered {
+                        try SystemAnisette()
+                    } else {
+                        VirtualMacAnisette(runtime: container.runtime, user: user)
+                    }
+                    if !SystemAnisette.isAvailable, !virtualMac.isRegistered {
+                        try await console.writeError("""
+                        Xcode will sign in as a virtual Mac, which the anisette server \(virtualMac.server) runs.
+                        The server sees your IP address and the identity of the virtual Mac, but not your Apple Account or password.
+                        To use another server, run "swipterm xcode account server <address>".
+
+                        """)
+                    }
                     let initialUsername = rest.first?.trimmingCharacters(in: .whitespacesAndNewlines)
                     let username: String
                     if let initialUsername, !initialUsername.isEmpty {
@@ -257,6 +271,7 @@
                     let credentials = try await XcodeAccountAuth.signIn(
                         username: username,
                         password: password,
+                        anisette: anisette,
                         prompt: prompt
                     )
                     try Task.checkCancellation()
@@ -297,6 +312,27 @@
                     return 1
                 }
 
+            case "server":
+                guard rest.count <= 1, endOptions || rest.first?.hasPrefix("-") != true else {
+                    try await invocation.standardError.write(Data(Self.xcodeAccountUsage.utf8))
+                    return 2
+                }
+                do {
+                    let (container, user) = try await activeDarwinContainer()
+                    if let server = rest.first {
+                        try await container.runtime.setAnisetteServer(server, for: user)
+                    } else {
+                        let server = try await container.runtime.virtualMac(of: user).server
+                        try await invocation.standardOutput.write(Data("\(server)\n".utf8))
+                    }
+                    return 0
+                } catch is CancellationError {
+                    return 1
+                } catch {
+                    try await invocation.standardError.write(Data("swipterm xcode account server: \(error.localizedDescription)\n".utf8))
+                    return 1
+                }
+
             default:
                 try await invocation.standardError.write(Data(Self.xcodeAccountUsage.utf8))
                 return 2
@@ -304,9 +340,6 @@
         }
 
         func xcodeAccountCompletionNames() async -> [String] {
-            guard XcodeAccountAuth.isSupported else {
-                return []
-            }
             guard let (container, user) = try? await activeDarwinContainer() else {
                 return []
             }

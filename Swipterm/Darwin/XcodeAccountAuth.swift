@@ -3,6 +3,7 @@
     import CryptoKit
     import Darwin
     import Foundation
+    import SwiptermDarwin
 
     @objc private nonisolated protocol AnisetteDataObject {
         @objc(machineID)
@@ -94,7 +95,7 @@
         // GSA edge returns HTTP 503 HTML when X-MMe-Client-Info contains "xcode", apptokens for
         // com.apple.gs.xcode.auth requires "Mac OS X" with an akd User-Agent, and Apple enforces
         // monotonic OS version non-downgrade across SRP, apptokens, and developerservices2.
-        private static let xcodeTokenClientInfo = makeXcodeTokenClientInfo()
+        fileprivate static let xcodeTokenClientInfo = makeXcodeTokenClientInfo()
         private static let xcodeTokenUserAgent = "akd/1.0 CFNetwork/3896.200.61 Darwin/27.2.0"
         private static let defaultAuthURL = URL(string: "https://gsa.apple.com/grandslam/GsService2")!
         private static let trustedDeviceURL = URL(string: "https://gsa.apple.com/auth/verify/trusteddevice")!
@@ -109,19 +110,13 @@
             "x-apple-id-session-id": "X-Apple-ID-Session-Id",
         ]
 
-        static let isSupported: Bool =
-            (AppEntitlements.value(for: "com.apple.authkit.client.private") as? Bool) == true
-
         static func signIn(
             username: String,
             password: String,
+            anisette: any AnisetteProvider,
             prompt: XcodeAccountAuthPrompt
         ) async throws -> XcodeAccountCredentials {
-            guard isSupported else {
-                throw HostCommands.Failure(message: "Apple Account sign-in requires a jailbroken or TrollStore installation")
-            }
             let api = try AppleIDAuthSupportAPI.load()
-            let anisette = try AnisetteClient()
             let clock = ServerClock()
             await clock.probe(url: defaultAuthURL)
 
@@ -197,7 +192,7 @@
         private static func resolveCredentials(
             material: MasterTokenMaterial,
             directToken: String?,
-            anisette: AnisetteClient,
+            anisette: any AnisetteProvider,
             clock: ServerClock
         ) async throws -> XcodeAccountCredentials {
             let token: String = if let directToken, !directToken.isEmpty {
@@ -253,27 +248,21 @@
             password: String,
             authURL initialURL: URL,
             api: AppleIDAuthSupportAPI,
-            anisette: AnisetteClient,
+            anisette: any AnisetteProvider,
             clock: ServerClock
         ) async throws -> SRPOutcome {
             var authURL = initialURL
-            let srpClientInfo = anisette.clientInfo ?? xcodeTokenClientInfo
             for attempt in 0 ..< 4 {
                 try Task.checkCancellation()
-                let anisetteHeaders = try await anisette.fetchHeaders()
+                let identity = try await anisette.fetchIdentity()
                 let currentURL = authURL
                 let step = try await runBlocking {
-                    let metadata = makeRequestMetadata(
-                        anisetteHeaders: anisetteHeaders,
-                        deviceID: anisette.deviceID,
-                        clock: clock,
-                        mode: .srp
-                    )
+                    let metadata = makeRequestMetadata(identity: identity, clock: clock, mode: .srp)
                     let options: [String: Any] = [
                         "u": username,
                         "Password": password,
                         "cpd": metadata.cpd,
-                        "kAppleIDAuthSupportClientInfo": srpClientInfo,
+                        "kAppleIDAuthSupportClientInfo": identity.clientInfo,
                         "kAppleIDAuthSupportAdditionalHeaders": metadata.headers,
                         "kAppleIDAuthSupportOptionTimeoutIntervalForRequest": 60.0,
                         "kAppleIDAuthSupportOptionTimeoutIntervalForResource": 120.0,
@@ -397,19 +386,17 @@
         private static func fetchXcodeToken(
             material: MasterTokenMaterial,
             authURL initialURL: URL,
-            anisette: AnisetteClient,
+            anisette: any AnisetteProvider,
             clock: ServerClock
         ) async throws -> String {
             var authURL = initialURL
 
             for attempt in 0 ..< 4 {
                 try Task.checkCancellation()
-                let anisetteHeaders = try await anisette.fetchHeaders()
                 let step = try await performAppTokenFetch(
                     material: material,
                     authURL: authURL,
-                    anisette: anisette,
-                    anisetteHeaders: anisetteHeaders,
+                    identity: anisette.fetchIdentity(),
                     clock: clock
                 )
                 clock.observe(step.status.httpResponse)
@@ -447,16 +434,10 @@
         private static func performAppTokenFetch(
             material: MasterTokenMaterial,
             authURL: URL,
-            anisette: AnisetteClient,
-            anisetteHeaders: [String: String],
+            identity: AnisetteIdentity,
             clock: ServerClock
         ) async throws -> AppTokenStepResult {
-            let metadata = makeRequestMetadata(
-                anisetteHeaders: anisetteHeaders,
-                deviceID: anisette.deviceID,
-                clock: clock,
-                mode: .appTokens
-            )
+            let metadata = makeRequestMetadata(identity: identity, clock: clock, mode: .appTokens)
             let checksum = appTokensChecksum(
                 sessionKey: material.sessionKey,
                 alternateDSID: material.alternateDSID,
@@ -493,7 +474,7 @@
             for (key, value) in metadata.headers {
                 request.setValue(value, forHTTPHeaderField: key)
             }
-            request.setValue(xcodeTokenClientInfo, forHTTPHeaderField: "X-MMe-Client-Info")
+            request.setValue(identity.macClientInfo, forHTTPHeaderField: "X-MMe-Client-Info")
             request.setValue(xcodeTokenUserAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("text/x-xml-plist", forHTTPHeaderField: "Content-Type")
             request.setValue("*/*", forHTTPHeaderField: "Accept")
@@ -613,9 +594,14 @@
             _ status: GSAStatus,
             attempt: Int,
             altDSID: String?,
-            anisette: AnisetteClient
+            anisette: any AnisetteProvider
         ) async throws -> URL?? {
-            guard attempt < 3 else { return nil }
+            guard attempt < 3 else {
+                if status.hsc == 433, let advice = anisette.rejectionAdvice {
+                    throw HostCommands.Failure(message: advice)
+                }
+                return nil
+            }
             // AuthKit status codes: 433 reprovisions Anisette, 434 resyncs with X-Apple-I-MD-DATA,
             // and 435 switches AKURLBag using opaque X-Apple-I-Data.
             switch status.hsc {
@@ -661,7 +647,7 @@
         private static func completeTwoFactor(
             material initialMaterial: MasterTokenMaterial,
             authMethod: String?,
-            anisette: AnisetteClient,
+            anisette: any AnisetteProvider,
             clock: ServerClock,
             prompt: XcodeAccountAuthPrompt
         ) async throws -> TwoFactorOutcome {
@@ -796,7 +782,7 @@
 
         private static func completeSMSTwoFactor(
             material initialMaterial: MasterTokenMaterial,
-            anisette: AnisetteClient,
+            anisette: any AnisetteProvider,
             clock: ServerClock,
             session: URLSession,
             continuationHeaders: inout [String: String],
@@ -951,19 +937,14 @@
             body: Data?,
             extraHeaders: [String: String],
             material: MasterTokenMaterial,
-            anisette: AnisetteClient,
+            anisette: any AnisetteProvider,
             clock: ServerClock,
             session: URLSession,
             continuationHeaders: inout [String: String],
             sessionHeaders: inout [String: String]
         ) async throws -> (Data, HTTPURLResponse) {
-            let anisetteHeaders = try await anisette.fetchHeaders()
-            let metadata = makeRequestMetadata(
-                anisetteHeaders: anisetteHeaders,
-                deviceID: anisette.deviceID,
-                clock: clock,
-                mode: .twoFactor
-            )
+            let identity = try await anisette.fetchIdentity()
+            let metadata = makeRequestMetadata(identity: identity, clock: clock, mode: .twoFactor)
 
             var request = URLRequest(url: url)
             request.httpMethod = method
@@ -973,7 +954,7 @@
             for (key, value) in metadata.headers {
                 request.setValue(value, forHTTPHeaderField: key)
             }
-            request.setValue(anisette.clientInfo ?? xcodeTokenClientInfo, forHTTPHeaderField: "X-MMe-Client-Info")
+            request.setValue(identity.clientInfo, forHTTPHeaderField: "X-MMe-Client-Info")
             request.setValue(metadata.acceptLanguage, forHTTPHeaderField: "Accept-Language")
             request.setValue(
                 Data("\(material.alternateDSID):\(material.gsIdmsToken)".utf8).base64EncodedString(),
@@ -1181,8 +1162,7 @@
         }
 
         private static func makeRequestMetadata(
-            anisetteHeaders: [String: String],
-            deviceID: String,
+            identity: AnisetteIdentity,
             clock: ServerClock,
             mode: RequestMetadataMode
         ) -> (cpd: [String: Any], headers: [String: String], acceptLanguage: String) {
@@ -1201,19 +1181,19 @@
 
             var headers: [String: String] = [:]
             // AppleIDAuthSupport drops additional headers whose keys do not start with "X-".
-            for (key, value) in anisetteHeaders
+            for (key, value) in identity.headers
                 where key.hasPrefix("X-") && !managedHeaderKeys.contains(key.lowercased())
             {
                 headers[key] = value
             }
-            headers["X-Mme-Device-Id"] = deviceID
+            headers["X-Mme-Device-Id"] = identity.deviceID
             headers["X-Apple-I-Client-Time"] = utcTime
             headers["X-Apple-I-Locale"] = localeID
             headers["X-MMe-Country"] = countryCode
             headers["X-Apple-I-TimeZone"] = timeZone
 
             var cpd: [String: Any] = [:]
-            for (key, value) in anisetteHeaders
+            for (key, value) in identity.headers
                 where key.lowercased() != "x-apple-i-client-time" && key.lowercased() != "x-mme-device-id"
             {
                 cpd[key] = value
@@ -1221,7 +1201,7 @@
             cpd["X-Apple-I-Client-Time"] = utcTime
             cpd["loc"] = localeID
             cpd["cou"] = countryCode
-            cpd["X-Mme-Device-Id"] = deviceID
+            cpd["X-Mme-Device-Id"] = identity.deviceID
             cpd["X-Apple-I-Request-UUID"] = requestUUID
             cpd["pbe"] = false
 
@@ -1510,17 +1490,79 @@
         }
     }
 
-    // MARK: - System Anisette Client
+    // MARK: - Anisette
 
-    private final nonisolated class AnisetteClient: @unchecked Sendable {
+    /// What identifies a device in one request to Apple.
+    nonisolated struct AnisetteIdentity: Sendable {
+        let headers: [String: String]
+        let deviceID: String
+        let clientInfo: String
+        /// The description of a Mac, for services that serve no other device.
+        let macClientInfo: String
+    }
+
+    nonisolated protocol AnisetteProvider: Sendable {
+        /// What to do when Apple keeps rejecting the device.
+        var rejectionAdvice: String? { get }
+
+        func fetchIdentity() async throws -> AnisetteIdentity
+        func sync(simData: Data) async throws
+        func reprovision() async throws
+        func switchAuthURL(using urlSwitchData: String, altDSID: String?) async -> URL?
+    }
+
+    /// The virtual Mac of a user in a container, which the Xcode of the container uses too.
+    final nonisolated class VirtualMacAnisette: AnisetteProvider {
+        let rejectionAdvice: String? = """
+        Apple rejected the virtual Mac. Try again, or use another server with "swipterm xcode account server <address>".
+        """
+
+        private let runtime: DarwinRuntime
+        private let user: String
+
+        init(runtime: DarwinRuntime, user: String) {
+            self.runtime = runtime
+            self.user = user
+        }
+
+        func fetchIdentity() async throws -> AnisetteIdentity {
+            var headers = try await runtime.virtualMacHeaders(of: user)
+            guard let deviceID = headers.removeValue(forKey: "X-Mme-Device-Id"),
+                  let clientInfo = headers.removeValue(forKey: "X-MMe-Client-Info")
+            else {
+                throw HostCommands.Failure(message: "Incomplete Anisette data")
+            }
+            return AnisetteIdentity(headers: headers, deviceID: deviceID, clientInfo: clientInfo, macClientInfo: clientInfo)
+        }
+
+        /// Anisette servers have no common way to synchronize. Registering the Mac again does as well.
+        func sync(simData _: Data) async throws {
+            try await reprovision()
+        }
+
+        func reprovision() async throws {
+            _ = try await runtime.virtualMacHeaders(of: user, renewing: true)
+        }
+
+        func switchAuthURL(using _: String, altDSID _: String?) async -> URL? {
+            nil
+        }
+    }
+
+    /// The device’s own identity, which akd keeps to entitled processes.
+    final nonisolated class SystemAnisette: AnisetteProvider, @unchecked Sendable {
+        static let isAvailable = AppEntitlements.value(for: "com.apple.authkit.client.private") as? Bool == true
+
         private static let authKitLoaded = dlopen(
             "/System/Library/PrivateFrameworks/AuthKit.framework/AuthKit",
             RTLD_NOW
         ) != nil
 
+        let rejectionAdvice: String? = nil
+
         private let controller: NSObject
-        let deviceID: String
-        let clientInfo: String?
+        private let deviceID: String
+        private let clientInfo: String?
 
         init() throws {
             guard Self.authKitLoaded,
@@ -1562,7 +1604,16 @@
             return url
         }
 
-        func fetchHeaders() async throws -> [String: String] {
+        func fetchIdentity() async throws -> AnisetteIdentity {
+            try await AnisetteIdentity(
+                headers: fetchHeaders(),
+                deviceID: deviceID,
+                clientInfo: clientInfo ?? XcodeAccountAuth.xcodeTokenClientInfo,
+                macClientInfo: XcodeAccountAuth.xcodeTokenClientInfo
+            )
+        }
+
+        private func fetchHeaders() async throws -> [String: String] {
             let provider = unsafeBitCast(controller as AnyObject, to: (any AnisetteProvisioningControllerObject).self)
             return try await withCheckedThrowingContinuation { continuation in
                 provider.fetchAnisetteData(provisionIfNecessary: true) { dataObject, error in
