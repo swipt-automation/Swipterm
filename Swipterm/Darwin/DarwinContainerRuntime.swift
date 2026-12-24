@@ -80,6 +80,10 @@
                 let process = try await spawnShell(command, as: user, in: directory, environment: [:], standardIO: standardIO, startsSession: false)
                 return await withTaskCancellationHandler {
                     await process.termination
+        func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample] {
+            try await runtime.collectProcessEnergy(minimumCPUNanoseconds: minimumCPUNanoseconds)
+        }
+
                 } onCancel: {
                     try? process.send(ProcessSignal(rawValue: SIGHUP))
                 }.exitStatus

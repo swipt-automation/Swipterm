@@ -89,7 +89,7 @@ final class PowerUsageStore {
     }
 
     func record(
-        _ samples: [LinuxRuntime.ProcessEnergySample],
+        _ samples: [ProcessEnergySample],
         isBackground: Bool,
         at date: Date = Date()
     ) {

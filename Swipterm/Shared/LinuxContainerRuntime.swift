@@ -64,6 +64,10 @@ final nonisolated class LinuxContainerRuntime: ContainerRuntime {
         }
     }
 
+    func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample] {
+        try await runtime.collectProcessEnergy(minimumCPUNanoseconds: minimumCPUNanoseconds)
+    }
+
     #if JAILBREAK
         func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
             let input = PipeReader(fileDescriptor: fcntl(standardIO.input, F_DUPFD_CLOEXEC, 0))

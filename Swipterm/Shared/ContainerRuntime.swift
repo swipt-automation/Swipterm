@@ -9,6 +9,7 @@ nonisolated protocol ContainerRuntime: HostCommandRegistry, AnyObject {
     func mount(_ hostDirectory: URL, at guestPath: String, readOnly: Bool) async throws
     func unmount(at guestPath: String) async throws
     func openSession(_ request: GuestSession.Request) async throws -> GuestSession
+    func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample]
     #if JAILBREAK
         func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32
     #endif

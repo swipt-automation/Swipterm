@@ -430,20 +430,15 @@ final class ContainerSystem {
     }
 
     private func shutDownRuntime(_ target: (runtime: any ContainerRuntime, isBackground: Bool), collectUsage: Bool = true) async {
-        if let linux = target.runtime.linux {
-            await pendingUsageFlush?.value
-            var sampleDate = Date()
-            if isSuspended {
-                if let suspendedAt {
-                    sampleDate = suspendedAt
-                }
-                isSuspended = false
-                suspendedAt = nil
-                linux.resume()
-            }
-            if collectUsage, let samples = try? await linux.collectProcessEnergy(minimumCPUNanoseconds: 0), !samples.isEmpty {
-                powerUsage.record(samples, isBackground: target.isBackground, at: sampleDate)
-            }
+        await pendingUsageFlush?.value
+        let sampleDate = suspendedAt ?? Date()
+        if let linux = target.runtime.linux, isSuspended {
+            isSuspended = false
+            suspendedAt = nil
+            linux.resume()
+        }
+        if collectUsage, let samples = try? await target.runtime.collectProcessEnergy(minimumCPUNanoseconds: 0), !samples.isEmpty {
+            powerUsage.record(samples, isBackground: target.isBackground, at: sampleDate)
         }
         await Task.detached {
             target.runtime.shutdown()
@@ -473,7 +468,7 @@ final class ContainerSystem {
     @discardableResult
     private func enqueuePowerUsageFlush(isBackground: Bool, minimumCPUNanoseconds: UInt64 = 0, at date: Date = Date()) -> Task<Void, Never> {
         let previous = pendingUsageFlush
-        let currentRuntime = runtime?.linux
+        let currentRuntime = runtime
         let suspended = isSuspended
         let task = Task {
             await previous?.value
@@ -494,7 +489,7 @@ final class ContainerSystem {
         let previous = pendingUsageFlush
         let task = Task {
             await previous?.value
-            if let currentRuntime = runtime?.linux, !isSuspended {
+            if let currentRuntime = runtime, !isSuspended {
                 _ = try? await currentRuntime.collectProcessEnergy(minimumCPUNanoseconds: 0)
             }
             powerUsage.reset()
@@ -669,6 +664,7 @@ final class ContainerSystem {
             state = .running
             completeRunningWaiters()
         } catch {
+            startUsageSampling()
             guard self.generation == generation else { return }
             cancelRunningWaiters()
             state = .failed(BootFailure(platform: .macOS, message: error.localizedDescription))
