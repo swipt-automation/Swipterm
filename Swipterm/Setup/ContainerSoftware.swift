@@ -143,6 +143,7 @@ nonisolated struct ContainerSoftware: Codable, Equatable, Sendable {
 
 nonisolated enum MacOSSoftware {
     static let homebrewPrefix = "/opt/homebrew"
+    static let searchPath = "\(homebrewPrefix)/bin:\(homebrewPrefix)/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     static let shells: [LoginShell] = [.zsh, .bash, .fish, .nushell]
     static let developerTools = DeveloperTool.allCases.filter { ![.buildEssentials, .npm].contains($0) }
     static let agents = CodingAgent.allCases

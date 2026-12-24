@@ -340,7 +340,7 @@ struct SetupView: View {
             SetupSoftwareView(
                 platform: .linux,
                 software: $draft.linux.software,
-                ssh: $draft.linux.ssh,
+                ssh: $draft.ssh,
                 shells: draft.linux.distribution?.shells(for: draft.linux.release(in: catalog)) ?? [],
                 developerTools: draft.linux.distribution?.developerTools ?? DeveloperTool.allCases,
                 agents: draft.linux.distribution?.agents ?? CodingAgent.allCases
@@ -349,7 +349,7 @@ struct SetupView: View {
             SetupSoftwareView(
                 platform: .macOS,
                 software: $draft.macOSSoftware,
-                ssh: nil,
+                ssh: $draft.ssh,
                 shells: MacOSSoftware.shells,
                 developerTools: MacOSSoftware.developerTools,
                 agents: MacOSSoftware.agents
@@ -358,12 +358,12 @@ struct SetupView: View {
     }
 
     private var softwareLabel: some View {
-        let (software, ssh) = switch draft.platform {
-        case .linux: (draft.linux.software, draft.linux.ssh.isEnabled)
-        case .macOS: (draft.macOSSoftware, false)
+        let software = switch draft.platform {
+        case .linux: draft.linux.software
+        case .macOS: draft.macOSSoftware
         }
         let shell = software.shell!.displayName
-        let count = software.developerTools.count + software.agents.count + (ssh ? 1 : 0)
+        let count = software.developerTools.count + software.agents.count + (draft.ssh.isEnabled ? 1 : 0)
         return LabeledContentCompat("Software") {
             count == 0 ? Text(shell) : Text("\(shell) + \(count)")
         }

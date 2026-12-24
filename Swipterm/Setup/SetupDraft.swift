@@ -18,7 +18,6 @@ struct SetupDraft {
         var usesRootUser = false
         var kernel = ContainerKernel.swipterm
         var software = ContainerSoftware(shell: .bash)
-        var ssh = SetupSSH()
 
         var distribution: LinuxDistribution? {
             if case let .distribution(distribution) = source {
@@ -64,6 +63,7 @@ struct SetupDraft {
     var lastAutoContainerName = LinuxDistribution.alpine.defaultContainerName
     var username = ""
     var password = ""
+    var ssh = SetupSSH()
     var linux = Linux()
     var macOSSoftware = ContainerSoftware(shell: .zsh)
 
@@ -79,15 +79,25 @@ struct SetupDraft {
         if !usesRootUser, let usernameProblem {
             throw InvalidInput(message: usernameProblem)
         }
-        return try ContainerCreation.Request.Creation(
+        let server = try sshServer(defaultPort: defaultSSHPort)
+        let system: ContainerCreation.Request.Creation.System
+        switch platform {
+        case .linux:
+            system = .linux(linuxCreation(release: release, ssh: server))
+        case .macOS:
+            var software = macOSSoftware
+            software.ssh = server
+            system = .macOS(software)
+        }
+        return ContainerCreation.Request.Creation(
             containerName: Container.sanitizedName(containerName, platform: platform),
             user: usesRootUser ? "root" : username.isEmpty ? defaultUsername : username,
             password: password.isEmpty ? nil : password,
-            system: platform == .macOS ? .macOS(macOSSoftware) : .linux(linuxCreation(release: release, defaultSSHPort: defaultSSHPort))
+            system: system
         )
     }
 
-    private func linuxCreation(release: LinuxReleaseImage?, defaultSSHPort: Int) throws -> ContainerCreation.Request.Creation.Linux {
+    private func linuxCreation(release: LinuxReleaseImage?, ssh: SSHServer?) -> ContainerCreation.Request.Creation.Linux {
         let source: ContainerCreation.Request.Creation.Linux.Source = switch linux.source {
         case .distribution: .catalog(release!)
         case .localArchive: .localArchive(linux.customFileURL!)
@@ -98,21 +108,23 @@ struct SetupDraft {
         if linux.distribution == nil {
             software.shell = nil
         }
-        let ssh = linux.ssh
-        if ssh.isEnabled {
-            guard let port = ssh.validPort(default: defaultSSHPort) else {
-                throw InvalidInput(message: String(localized: "Use a port from \(SSHServer.ports.lowerBound) to \(SSHServer.ports.upperBound)."))
-            }
-            if !ssh.authentication.allowsPublicKey, password.isEmpty {
-                throw InvalidInput(message: String(localized: "Set a password or allow public key authentication to sign in over SSH."))
-            }
-            software.ssh = SSHServer(
-                port: port,
-                authentication: ssh.authentication,
-                authorizedKeys: ssh.authentication.allowsPublicKey ? ssh.authorizedKeys : ""
-            )
-        }
+        software.ssh = ssh
         return ContainerCreation.Request.Creation.Linux(source: source, software: software, kernel: linux.kernel)
+    }
+
+    private func sshServer(defaultPort: Int) throws -> SSHServer? {
+        guard ssh.isEnabled else { return nil }
+        guard let port = ssh.validPort(default: defaultPort) else {
+            throw InvalidInput(message: String(localized: "Use a port from \(SSHServer.ports.lowerBound) to \(SSHServer.ports.upperBound)."))
+        }
+        if !ssh.authentication.allowsPublicKey, password.isEmpty {
+            throw InvalidInput(message: String(localized: "Set a password or allow public key authentication to sign in over SSH."))
+        }
+        return SSHServer(
+            port: port,
+            authentication: ssh.authentication,
+            authorizedKeys: ssh.authentication.allowsPublicKey ? ssh.authorizedKeys : ""
+        )
     }
 
     private var usernameProblem: String? {

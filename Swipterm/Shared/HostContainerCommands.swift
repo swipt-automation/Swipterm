@@ -47,6 +47,11 @@ nonisolated extension HostCommands {
             ("--tool", "<tool>", "Install a developer tool", " (repeatable): \(software.tools.map(\.rawValue).joined(separator: ", "))"),
             ("--agent", "<agent>", "Install a coding agent", " (repeatable): \(software.agents.map(\.executableName).joined(separator: ", "))"),
         ])
+        let sshSection = ("ssh", [
+            ("--ssh-port", "<port>", "Run an SSH server on a port", " from \(SSHServer.ports.lowerBound) to \(SSHServer.ports.upperBound)"),
+            ("--ssh-auth", "<method>", "SSH authentication method", ": \(sshAuthentications.map(\.name).joined(separator: ", ")) (default: password, or both with --ssh-key)"),
+            ("--ssh-key", "<file>", "Public key file to authorize", " (repeatable)"),
+        ])
         switch platform {
         case .linux:
             return [
@@ -63,11 +68,7 @@ nonisolated extension HostCommands {
                     ("--password", "<password>", "Password of the default user", ""),
                 ]),
                 softwareSection,
-                ("ssh", [
-                    ("--ssh-port", "<port>", "Run an SSH server on a port", " from \(SSHServer.ports.lowerBound) to \(SSHServer.ports.upperBound)"),
-                    ("--ssh-auth", "<method>", "SSH authentication method", ": \(sshAuthentications.map(\.name).joined(separator: ", ")) (default: password, or both with --ssh-key)"),
-                    ("--ssh-key", "<file>", "Public key file to authorize", " (repeatable)"),
-                ]),
+                sshSection,
             ]
         case .macOS:
             return [
@@ -76,6 +77,7 @@ nonisolated extension HostCommands {
                     ("--password", "<password>", "Password of the default user", ""),
                 ]),
                 softwareSection,
+                sshSection,
             ]
         }
     }
@@ -201,7 +203,7 @@ nonisolated extension HostCommands {
                     software.tools.map { ($0.rawValue, $0.displayName(for: target)) }
                 case "--agent":
                     software.agents.map { ($0.executableName, $0.displayName) }
-                case "--ssh-auth" where target == .linux:
+                case "--ssh-auth":
                     sshAuthentications.map { ($0.name, "SSH authentication") }
                 default:
                     []
@@ -277,7 +279,16 @@ nonisolated extension HostCommands {
         var user: String?
         var password: String?
         var software = ContainerSoftware()
+        var ssh = SSHOptions()
         var linux = LinuxCreateOptions()
+    }
+
+    private struct SSHOptions {
+        var port: String?
+        var authentication: SSHAuthentication?
+        var keyFiles: [String] = []
+
+        var isEnabled: Bool { port != nil || authentication != nil || !keyFiles.isEmpty }
     }
 
     private struct LinuxCreateOptions {
@@ -286,11 +297,6 @@ nonisolated extension HostCommands {
         var url: String?
         var image: String?
         var kernel = ContainerKernel.swipterm
-        var sshPort: String?
-        var sshAuthentication: SSHAuthentication?
-        var sshKeyFiles: [String] = []
-
-        var hasSSH: Bool { sshPort != nil || sshAuthentication != nil || !sshKeyFiles.isEmpty }
     }
 
     private func createContainer(_ invocation: Invocation, arguments: [String]) async throws -> Int32 {
@@ -363,15 +369,15 @@ nonisolated extension HostCommands {
                 }
                 options.software.setAgent(agent, isEnabled: true)
             case "--ssh-port":
-                options.linux.sshPort = try value(for: argument)
+                options.ssh.port = try value(for: argument)
             case "--ssh-auth":
                 let name = try value(for: argument)
                 guard let method = Self.sshAuthentications.first(where: { $0.name == name })?.value else {
                     throw Failure(message: "unknown SSH authentication: \(name)\n\(usage)", status: 2)
                 }
-                options.linux.sshAuthentication = method
+                options.ssh.authentication = method
             case "--ssh-key":
-                try options.linux.sshKeyFiles.append(value(for: argument))
+                try options.ssh.keyFiles.append(value(for: argument))
             case "--blank":
                 break
             default:
@@ -396,7 +402,7 @@ nonisolated extension HostCommands {
         case .linux:
             return try await createLinuxContainer(invocation, options: options, defaultSSHPort: defaultSSHPort)
         case .macOS:
-            return try await createMacOSContainer(invocation, options: options)
+            return try await createMacOSContainer(invocation, options: options, defaultSSHPort: defaultSSHPort)
         }
     }
 
@@ -416,18 +422,20 @@ nonisolated extension HostCommands {
         return software
     }
 
-    private func createMacOSContainer(_ invocation: Invocation, options: CreateOptions) async throws -> Int32 {
+    private func createMacOSContainer(_ invocation: Invocation, options: CreateOptions, defaultSSHPort: Int) async throws -> Int32 {
         guard let user = options.user else {
             throw Failure(message: "macOS containers require --user", status: 2)
         }
         guard !Container.macOSSystemUsers.contains(user) else {
             throw Failure(message: "\(user) is a system account; choose another name with --user", status: 2)
         }
+        var software = try Self.resolve(options.software, on: options.platform.displayName, options: Self.softwareOptions(for: options.platform))
+        software.ssh = try await sshServer(invocation, options: options, defaultPort: defaultSSHPort)
         return try await runCreation(.create(ContainerCreation.Request.Creation(
             containerName: options.name,
             user: user,
             password: options.password,
-            system: .macOS(Self.resolve(options.software, on: options.platform.displayName, options: Self.softwareOptions(for: options.platform)))
+            system: .macOS(software)
         )), invocation: invocation)
     }
 
@@ -436,7 +444,7 @@ nonisolated extension HostCommands {
         let user = options.user ?? "root"
         var software = options.software
         if linux.distribution == nil, linux.url == nil, linux.image == nil {
-            guard software == ContainerSoftware(), !linux.hasSSH else {
+            guard software == ContainerSoftware(), !options.ssh.isEnabled else {
                 throw Failure(message: "software and SSH options require --distribution, --url or --image", status: 2)
             }
             _ = try await store.createBlank(name: options.name, user: user, kernel: linux.kernel)
@@ -491,9 +499,7 @@ nonisolated extension HostCommands {
                 source = .remoteArchive(archive)
             }
         }
-        if linux.hasSSH {
-            software.ssh = try await sshServer(invocation, options: options, defaultPort: defaultSSHPort)
-        }
+        software.ssh = try await sshServer(invocation, options: options, defaultPort: defaultSSHPort)
 
         return try await runCreation(.create(ContainerCreation.Request.Creation(
             containerName: options.name,
@@ -520,33 +526,32 @@ nonisolated extension HostCommands {
         return release
     }
 
-    private func sshServer(_ invocation: Invocation, options: CreateOptions, defaultPort: Int) async throws -> SSHServer {
-        let linux = options.linux
-        guard let port = Int(linux.sshPort ?? String(defaultPort)), SSHServer.ports.contains(port) else {
+    private func sshServer(_ invocation: Invocation, options: CreateOptions, defaultPort: Int) async throws -> SSHServer? {
+        let ssh = options.ssh
+        guard ssh.isEnabled else { return nil }
+        guard let port = Int(ssh.port ?? String(defaultPort)), SSHServer.ports.contains(port) else {
             throw Failure(message: "use an SSH port from \(SSHServer.ports.lowerBound) to \(SSHServer.ports.upperBound)", status: 2)
         }
-        let authentication = linux.sshAuthentication ?? (linux.sshKeyFiles.isEmpty ? .password : .passwordAndPublicKey)
-        if !authentication.allowsPublicKey, !linux.sshKeyFiles.isEmpty {
+        let authentication = ssh.authentication ?? (ssh.keyFiles.isEmpty ? .password : .passwordAndPublicKey)
+        if !authentication.allowsPublicKey, !ssh.keyFiles.isEmpty {
             throw Failure(message: "--ssh-key requires public-key or both authentication", status: 2)
         }
         if !authentication.allowsPublicKey, options.password == nil {
             throw Failure(message: "set --password or allow public key authentication to sign in over SSH", status: 2)
         }
         var keys: [String] = []
-        if !linux.sshKeyFiles.isEmpty {
-            for keyFile in linux.sshKeyFiles {
-                let data: Data
-                do {
-                    data = try await invocation.fileSystem.contents(of: invocation.path(keyFile))
-                } catch {
-                    throw Failure(message: "\(keyFile): \(error.localizedDescription)")
-                }
-                let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !key.isEmpty else {
-                    throw Failure(message: "\(keyFile): public key file is empty")
-                }
-                keys.append(key)
+        for keyFile in ssh.keyFiles {
+            let data: Data
+            do {
+                data = try await invocation.fileSystem.contents(of: invocation.path(keyFile))
+            } catch {
+                throw Failure(message: "\(keyFile): \(error.localizedDescription)")
             }
+            let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty else {
+                throw Failure(message: "\(keyFile): public key file is empty")
+            }
+            keys.append(key)
         }
         return SSHServer(port: port, authentication: authentication, authorizedKeys: keys.joined(separator: "\n"))
     }

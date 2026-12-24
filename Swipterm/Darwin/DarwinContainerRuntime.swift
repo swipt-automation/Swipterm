@@ -4,7 +4,7 @@
 
     extension DarwinProcess: GuestProcess {}
 
-    final nonisolated class DarwinContainerRuntime: ContainerRuntime {
+    final nonisolated class DarwinContainerRuntime: MacOSContainerRuntime {
         let runtime: DarwinRuntime
         let platform = ContainerPlatform.macOS
         let fileSystem: any GuestFileSystem
@@ -30,6 +30,11 @@
             try await registerCommand(named: "/usr/local/libexec/swipterm-caffeinate") { invocation in
                 try await location.holdBackgroundAssertion(invocation)
             }
+            try await updateHomebrewEnvironment()
+        }
+
+        func startServices(for user: String) async throws {
+            try await runtime.startServices(for: user)
         }
 
         func registerCommand(named name: String, handler: @escaping HostCommandHandler) async throws {
@@ -75,15 +80,15 @@
             }
         }
 
+        func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample] {
+            try await runtime.collectProcessEnergy(minimumCPUNanoseconds: minimumCPUNanoseconds)
+        }
+
         #if JAILBREAK
             func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
                 let process = try await spawnShell(command, as: user, in: directory, environment: [:], standardIO: standardIO, startsSession: false)
                 return await withTaskCancellationHandler {
                     await process.termination
-        func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample] {
-            try await runtime.collectProcessEnergy(minimumCPUNanoseconds: minimumCPUNanoseconds)
-        }
-
                 } onCancel: {
                     try? process.send(ProcessSignal(rawValue: SIGHUP))
                 }.exitStatus
@@ -130,12 +135,12 @@
             // getconf also creates the directory, for the user that runs it.
             let temporaryDirectory = try await runtime.run("/usr/bin/getconf", arguments: ["DARWIN_USER_TEMP_DIR"], as: account.name)
             let homebrew = MacOSSoftware.homebrewPrefix
-            var environment = [
+            return [
                 "HOME": account.home,
                 "USER": account.name,
                 "LOGNAME": account.name,
                 "SHELL": account.shell,
-                "PATH": "\(homebrew)/bin:\(homebrew)/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+                "PATH": MacOSSoftware.searchPath,
                 "HOMEBREW_PREFIX": homebrew,
                 "HOMEBREW_CELLAR": "\(homebrew)/Cellar",
                 "HOMEBREW_REPOSITORY": homebrew,
@@ -146,12 +151,24 @@
                 "TZ": TimeZone.current.identifier,
                 "BROWSER": "/usr/local/bin/open",
             ]
-            environment["HOMEBREW_FAKE_MACOS"] = try await homebrewSystemVersion()
-            return environment
         }
 
         /// Homebrew builds from source on versions of macOS older than HOMEBREW_MACOS_OLDEST_SUPPORTED. The bottles for that
         /// version are installed when HOMEBREW_FAKE_MACOS names it.
+        func updateHomebrewEnvironment() async throws {
+            let path = "/etc/homebrew/brew.env"
+            let existing = try await String(decoding: fileSystem.contentsIfPresent(at: path) ?? Data(), as: UTF8.self)
+            var lines = existing.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("HOMEBREW_FAKE_MACOS=") }
+            if let version = try await homebrewSystemVersion() {
+                let end = lines.last == "" ? lines.endIndex - 1 : lines.endIndex
+                lines.replaceSubrange(end..., with: ["HOMEBREW_FAKE_MACOS=\(version)", ""])
+            }
+            let contents = lines.joined(separator: "\n")
+            guard contents != existing else { return }
+            try await fileSystem.createDirectory("/etc/homebrew", withIntermediateDirectories: true)
+            try await fileSystem.writeFile(path, contents: Data(contents.utf8))
+        }
+
         private func homebrewSystemVersion() async throws -> String? {
             guard let script = try await fileSystem.contentsIfPresent(at: "\(MacOSSoftware.homebrewPrefix)/Library/Homebrew/brew.sh") else {
                 return nil

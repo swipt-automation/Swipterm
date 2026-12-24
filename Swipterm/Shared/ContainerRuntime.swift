@@ -16,6 +16,11 @@ nonisolated protocol ContainerRuntime: HostCommandRegistry, AnyObject {
     func shutdown()
 }
 
+nonisolated protocol MacOSContainerRuntime: ContainerRuntime {
+    /// Starts the daemons and the agents of `user` that the container has property lists for.
+    func startServices(for user: String) async throws
+}
+
 nonisolated extension ContainerRuntime {
     var linux: LinuxRuntime? {
         (self as? LinuxContainerRuntime)?.runtime

@@ -69,7 +69,7 @@
             try DarwinDataVolume(url: url).size
         }
 
-        func boot(volume: URL, hostname: String) async throws -> any ContainerRuntime {
+        func boot(volume: URL, hostname: String) async throws -> any MacOSContainerRuntime {
             try await start(volume, hostname: hostname)
         }
 

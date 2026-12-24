@@ -124,7 +124,7 @@ private struct PublicKeySheet: View {
 struct SetupSoftwareView: View {
     let platform: ContainerPlatform
     @Binding var software: ContainerSoftware
-    let ssh: Binding<SetupSSH>?
+    @Binding var ssh: SetupSSH
     let shells: [LoginShell]
     let developerTools: [DeveloperTool]
     let agents: [CodingAgent]
@@ -142,22 +142,19 @@ struct SetupSoftwareView: View {
                         }
                     }
                 }
-                if let ssh {
-                    NavigationLink {
-                        SetupSSHView(ssh: ssh)
-                    } label: {
-                        LabeledContentCompat {
-                            WithPerceptionTracking {
-                                let settings = ssh.wrappedValue
-                                if settings.isEnabled {
-                                    Text(verbatim: settings.port.isEmpty ? String(SSHServer.defaultPort(network: system.network)) : settings.port)
-                                } else {
-                                    Text("Off")
-                                }
+                NavigationLink {
+                    SetupSSHView(ssh: $ssh)
+                } label: {
+                    LabeledContentCompat {
+                        WithPerceptionTracking {
+                            if ssh.isEnabled {
+                                Text(verbatim: ssh.port.isEmpty ? String(SSHServer.defaultPort(network: system.network)) : ssh.port)
+                            } else {
+                                Text("Off")
                             }
-                        } label: {
-                            Text(verbatim: "SSH")
                         }
+                    } label: {
+                        Text(verbatim: "SSH")
                     }
                 }
             }

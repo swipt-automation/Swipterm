@@ -655,6 +655,7 @@ final class ContainerSystem {
             do {
                 try await hostBoot.prepare(booted)
                 try Task.checkCancellation()
+                try await booted.startServices(for: container.metadata.defaultUser)
             } catch {
                 await Task.detached { booted.shutdown() }.value
                 throw error

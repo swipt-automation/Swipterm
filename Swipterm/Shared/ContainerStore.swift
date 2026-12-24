@@ -210,7 +210,7 @@ private nonisolated struct ContainerRecord: Codable, FetchableRecord, Persistabl
 }
 
 nonisolated struct Container: Identifiable, Equatable, Sendable {
-    static let macOSSystemUsers: Set<String> = ["root", "daemon", "nobody", "_nsurlsessiond"]
+    static let macOSSystemUsers: Set<String> = ["root", "daemon", "nobody", "_sshd", "sshd", "_nsurlsessiond"]
 
     let id: String
     var metadata: ContainerMetadata
