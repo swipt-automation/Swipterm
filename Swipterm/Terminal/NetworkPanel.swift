@@ -66,7 +66,7 @@ struct NetworkPanel: View {
         }
     }
 
-    private func forward(_ port: LinuxPort) {
+    private func forward(_ port: ContainerPort) {
         switch monitor.setForwarding(port, enabled: true) {
         case .addressInUse:
             Task {
@@ -88,7 +88,7 @@ struct NetworkPanel: View {
         }
     }
 
-    private static func groups(_ ports: [LinuxNetworkStatus.Port]) -> [PortGroup] {
+    private static func groups(_ ports: [ContainerNetworkStatus.Port]) -> [PortGroup] {
         var groups: [String?: [PortGroup.Entry]] = [:]
         for port in ports {
             var addresses: [String?: [String]] = [:]
@@ -113,7 +113,7 @@ struct NetworkPanel: View {
 
 private struct PortGroup: Identifiable {
     struct Entry {
-        let port: LinuxNetworkStatus.Port
+        let port: ContainerNetworkStatus.Port
         let addresses: [String]
     }
 
@@ -126,7 +126,7 @@ private struct PortGroup: Identifiable {
 }
 
 private struct PortRow: View {
-    let port: LinuxNetworkStatus.Port
+    let port: ContainerNetworkStatus.Port
     let addresses: [String]
     @Binding var isForwarded: Bool
 
@@ -155,7 +155,7 @@ private struct PortRow: View {
     }
 }
 
-private extension LinuxPort {
+private extension ContainerPort {
     var conflictsWithSystem: Bool {
         switch (transportProtocol, number) {
         case (.udp, 67), (.udp, 68), (.udp, 546), (_, 53), (.udp, 500), (.udp, 4500): true

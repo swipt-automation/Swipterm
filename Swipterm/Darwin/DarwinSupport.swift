@@ -1,6 +1,7 @@
 #if DEBUG || SIDELOAD
     import Foundation
     import SwiptermDarwin
+    import SwiptermKit
 
     nonisolated struct DarwinSupport: MacOSSupport {
         static let userID: uid_t = 501
@@ -69,24 +70,35 @@
             try DarwinDataVolume(url: url).size
         }
 
-        func boot(volume: URL, hostname: String) async throws -> any MacOSContainerRuntime {
-            try await start(volume, hostname: hostname)
+        func boot(volume: URL, hostname: String, forwarding: [ContainerPort: Bool]) async throws -> any MacOSContainerRuntime {
+            try await start(volume, hostname: hostname, forwarding: forwarding)
         }
 
         @concurrent
-        func start(_ volume: URL, hostname: String) async throws -> DarwinContainerRuntime {
+        func start(_ volume: URL, hostname: String, forwarding: [ContainerPort: Bool] = [:]) async throws -> DarwinContainerRuntime {
             UnsandboxedPlatform.removeMemoryLimit()
             let workers = try await extensions?.makeWorkers()
             try await previousRuns.remove()
             let systemRoot = try await system.install()
             try Task.checkCancellation()
-            return try DarwinContainerRuntime(DarwinRuntime(DarwinRuntime.Configuration(
-                data: volume,
-                run: runs.appendingPathComponent(volume.lastPathComponent, isDirectory: true),
-                hostname: hostname,
-                workers: workers,
-                systemRoot: systemRoot
-            )), storage: storage)
+            let network = ContainerNetwork()
+            for (port, enabled) in forwarding {
+                network.setForwarding(port, enabled: enabled)
+            }
+            do {
+                let runtime = try DarwinRuntime(DarwinRuntime.Configuration(
+                    data: volume,
+                    run: runs.appendingPathComponent(volume.lastPathComponent, isDirectory: true),
+                    hostname: hostname,
+                    workers: workers,
+                    systemRoot: systemRoot,
+                    listenersHandler: { network.setListeners($0.map(DevicePortListener.init)) }
+                ))
+                return DarwinContainerRuntime(runtime, network: network, storage: storage)
+            } catch {
+                network.close()
+                throw error
+            }
         }
 
         @concurrent

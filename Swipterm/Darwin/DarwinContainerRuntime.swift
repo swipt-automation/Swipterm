@@ -1,17 +1,21 @@
 #if DEBUG || SIDELOAD
     import Foundation
     import SwiptermDarwin
+    import SwiptermKit
 
     extension DarwinProcess: GuestProcess {}
+    extension DarwinUSBDevice: GuestUSBDevice {}
 
     final nonisolated class DarwinContainerRuntime: MacOSContainerRuntime {
         let runtime: DarwinRuntime
         let platform = ContainerPlatform.macOS
         let fileSystem: any GuestFileSystem
+        let network: ContainerNetwork
         private let storage: MacOSStorage
 
-        init(_ runtime: DarwinRuntime, storage: MacOSStorage) {
+        init(_ runtime: DarwinRuntime, network: ContainerNetwork, storage: MacOSStorage) {
             self.runtime = runtime
+            self.network = network
             self.storage = storage
             fileSystem = DarwinGuestFileSystem(fileSystem: runtime.fileSystem)
         }
@@ -120,8 +124,21 @@
             ))
         }
 
+        func attach(
+            _ connection: USBConnection,
+            disconnectHandler: @escaping @Sendable () -> Void
+        ) async throws -> any GuestUSBDevice {
+            try await runtime.attachUSBDevice(
+                fileDescriptor: connection.fileDescriptor,
+                deviceID: connection.deviceID,
+                speed: connection.speed,
+                disconnectHandler: disconnectHandler
+            )
+        }
+
         func shutdown() {
             runtime.shutdown()
+            network.close()
         }
 
         func account(named name: String) async throws -> DarwinAccount {
@@ -184,6 +201,19 @@
                   current < oldest
             else { return nil }
             return "\(oldest).0"
+        }
+    }
+
+    nonisolated extension DevicePortListener {
+        init(_ listener: DarwinListener) {
+            self.init(
+                port: ContainerPort(listener.isUDP ? .udp : .tcp, listener.port),
+                address: listener.address,
+                devicePort: listener.devicePort,
+                pid: listener.processID,
+                name: listener.processName ?? "",
+                isSession: listener.isSession
+            )
         }
     }
 

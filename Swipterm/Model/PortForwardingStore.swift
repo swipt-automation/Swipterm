@@ -12,8 +12,8 @@ final class PortForwardingStore {
         var isForwarded: Bool?
         var isSeen: Bool
 
-        var id: LinuxPort {
-            LinuxPort(LinuxPort.TransportProtocol(rawValue: transportProtocol)!, UInt16(port))
+        var id: ContainerPort {
+            ContainerPort(ContainerPort.TransportProtocol(rawValue: transportProtocol)!, UInt16(port))
         }
     }
 
@@ -23,28 +23,28 @@ final class PortForwardingStore {
         self.database = database
     }
 
-    func forwarding(in containerID: String) -> [LinuxPort: Bool] {
+    func forwarding(in containerID: String) -> [ContainerPort: Bool] {
         Dictionary(uniqueKeysWithValues: items(in: containerID).compactMap { item in
             item.isForwarded.map { (item.id, $0) }
         })
     }
 
-    func seenPorts(in containerID: String) -> Set<LinuxPort> {
+    func seenPorts(in containerID: String) -> Set<ContainerPort> {
         Set(items(in: containerID).filter(\.isSeen).map(\.id))
     }
 
-    func setForwarding(_ enabled: Bool, for port: LinuxPort, in containerID: String) {
+    func setForwarding(_ enabled: Bool, for port: ContainerPort, in containerID: String) {
         update([port], in: containerID) {
             $0.isForwarded = enabled
             $0.isSeen = !enabled
         }
     }
 
-    func markSeen(_ ports: [LinuxPort], in containerID: String) {
+    func markSeen(_ ports: [ContainerPort], in containerID: String) {
         update(ports, in: containerID) { $0.isSeen = true }
     }
 
-    func clearSeen(_ ports: [LinuxPort], in containerID: String) {
+    func clearSeen(_ ports: [ContainerPort], in containerID: String) {
         update(ports, in: containerID) { $0.isSeen = false }
     }
 
@@ -56,7 +56,7 @@ final class PortForwardingStore {
         try! database.read { try Item.filter(Column("containerID") == containerID).fetchAll($0) }
     }
 
-    private func update(_ ports: [LinuxPort], in containerID: String, _ change: (inout Item) -> Void) {
+    private func update(_ ports: [ContainerPort], in containerID: String, _ change: (inout Item) -> Void) {
         try! database.write { db in
             for port in ports {
                 let key: [String: (any DatabaseValueConvertible)?] = [

@@ -55,8 +55,8 @@ final class ContainerSystem {
 
     private(set) var runtime: (any ContainerRuntime)? {
         didSet {
-            network.attach(runtime?.linux, containerID: store.activeContainerID)
-            usb.attach(runtime?.linux, containerID: store.activeContainerID)
+            network.attach(runtime?.network, containerID: store.activeContainerID)
+            usb.attach(runtime, containerID: store.activeContainerID)
         }
     }
 
@@ -650,7 +650,8 @@ final class ContainerSystem {
         do {
             let booted = try await ContainerPlatform.requireMacOS().boot(
                 volume: ContainerStore.rootURL(for: container.id, platform: .macOS),
-                hostname: container.metadata.name
+                hostname: container.metadata.name,
+                forwarding: portForwarding.forwarding(in: container.id)
             )
             let hostBoot = host.prepareBoot(of: self)
             do {

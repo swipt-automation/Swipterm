@@ -269,7 +269,7 @@ nonisolated extension HostCommands {
     ) async throws -> Int32 {
         let name = enabled ? "forward" : "unforward"
         let usageText = "usage: swipterm port \(name) [-u|--udp] <port[/tcp|/udp]>...\n"
-        var defaultTransport = LinuxPort.TransportProtocol.tcp
+        var defaultTransport = ContainerPort.TransportProtocol.tcp
         var specs: [String] = []
         var parsingOptions = true
 
@@ -300,7 +300,7 @@ nonisolated extension HostCommands {
             throw Failure(message: usageText, status: 2)
         }
 
-        var ports: [LinuxPort] = []
+        var ports: [ContainerPort] = []
         for spec in specs {
             try ports.append(Self.parsePortSpec(spec, defaultTransport: defaultTransport))
         }
@@ -329,8 +329,8 @@ nonisolated extension HostCommands {
 
     private static func parsePortSpec(
         _ spec: String,
-        defaultTransport: LinuxPort.TransportProtocol
-    ) throws -> LinuxPort {
+        defaultTransport: ContainerPort.TransportProtocol
+    ) throws -> ContainerPort {
         let parts = spec.split(separator: "/", omittingEmptySubsequences: false)
         guard (1 ... 2).contains(parts.count),
               let number = UInt16(parts[0]),
@@ -338,7 +338,7 @@ nonisolated extension HostCommands {
         else {
             throw Failure(message: "invalid port: \(spec)", status: 2)
         }
-        let transport: LinuxPort.TransportProtocol
+        let transport: ContainerPort.TransportProtocol
         if parts.count == 2 {
             switch parts[1].lowercased() {
             case "tcp":
@@ -351,7 +351,7 @@ nonisolated extension HostCommands {
         } else {
             transport = defaultTransport
         }
-        return LinuxPort(transport, number)
+        return ContainerPort(transport, number)
     }
 
     func handlePower(_ invocation: Invocation, arguments: ArraySlice<String>) async throws -> Int32 {

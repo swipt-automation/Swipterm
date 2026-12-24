@@ -96,8 +96,8 @@ nonisolated struct HostCommands: Sendable {
         list.append(contentsOf: [
             Command(name: "mount", arguments: mountCommandArguments, description: "Mount or list host directories", help: mountUsage),
             Command(name: "umount", arguments: "<dir>", description: "Unmount a host directory", help: umountUsage, alias: "unmount"),
-            Command(name: "port", arguments: "[<command>]", description: "Manage container port forwarding", platform: .linux, help: portUsage),
-            Command(name: "usb", arguments: "[<command>]", description: "Manage USB devices", platform: .linux, help: usbUsage),
+            Command(name: "port", arguments: "[<command>]", description: "Manage container port forwarding", help: portUsage),
+            Command(name: "usb", arguments: "[<command>]", description: "Manage USB devices", help: usbUsage),
             Command(name: "container", arguments: "<command>", description: "Manage containers"),
             Command(name: "power", arguments: "[options|reset]", description: "Show or reset power usage statistics", help: powerUsageText),
             Command(name: "font", arguments: "[<command>]", description: "Manage terminal fonts", help: fontUsage),

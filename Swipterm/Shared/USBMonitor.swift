@@ -18,7 +18,7 @@ final class USBMonitor {
     private struct Attachment {
         let device: USBDevice
         let token = UUID()
-        var handle: LinuxUSBDevice?
+        var handle: (any GuestUSBDevice)?
     }
 
     private struct LocalRelease {
@@ -42,7 +42,7 @@ final class USBMonitor {
 
     @PerceptionIgnored private let store: USBStore
     @PerceptionIgnored private let host = USBHost()
-    @PerceptionIgnored private var runtime: LinuxRuntime?
+    @PerceptionIgnored private var runtime: (any ContainerRuntime)?
     @PerceptionIgnored private var containerID: String?
     @PerceptionIgnored private var operations: [USBDevice.ID: (token: UUID, task: Task<Void, any Error>)] = [:]
     @PerceptionIgnored private var releaseDeadlines: [USBDeviceKey: TimeInterval] = [:]
@@ -111,7 +111,7 @@ final class USBMonitor {
         entries.contains(where: isNew)
     }
 
-    func attach(_ runtime: LinuxRuntime?, containerID: String?) {
+    func attach(_ runtime: (any ContainerRuntime)?, containerID: String?) {
         guard runtime !== self.runtime else { return }
         self.runtime = runtime
         self.containerID = containerID

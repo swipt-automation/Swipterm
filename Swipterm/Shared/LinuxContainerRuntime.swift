@@ -6,6 +6,10 @@ final nonisolated class LinuxContainerRuntime: ContainerRuntime {
     let platform = ContainerPlatform.linux
     let fileSystem: any GuestFileSystem
 
+    var network: ContainerNetwork {
+        runtime.network
+    }
+
     private static var sessionEnvironment: [String: String] {
         [
             "LANG": "C.UTF-8",
@@ -45,6 +49,10 @@ final nonisolated class LinuxContainerRuntime: ContainerRuntime {
 
     func unmount(at guestPath: String) async throws {
         try await runtime.unmount(at: guestPath)
+    }
+
+    func attach(_ connection: USBConnection, disconnectHandler: @escaping @Sendable () -> Void) async throws -> any GuestUSBDevice {
+        try await runtime.attach(connection, disconnectHandler: disconnectHandler)
     }
 
     func openSession(_ request: GuestSession.Request) async throws -> GuestSession {

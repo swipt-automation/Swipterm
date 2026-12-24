@@ -4,7 +4,7 @@ import SwiptermKit
 
 @Perceptible
 final class NetworkMonitor {
-    private(set) var ports: [LinuxNetworkStatus.Port] = [] {
+    private(set) var ports: [ContainerNetworkStatus.Port] = [] {
         didSet {
             seenFailures.formIntersection(ports.filter { $0.failure != nil }.map(\.id))
             let recovered = ports.filter { $0.isForwarded && $0.failure == nil && seenPorts.contains($0.id) }.map(\.id)
@@ -17,11 +17,11 @@ final class NetworkMonitor {
         }
     }
 
-    private var seenPorts: Set<LinuxPort> = []
-    private var seenFailures: Set<LinuxPort> = []
+    private var seenPorts: Set<ContainerPort> = []
+    private var seenFailures: Set<ContainerPort> = []
 
     @PerceptionIgnored private let store: PortForwardingStore
-    @PerceptionIgnored private var runtime: LinuxRuntime?
+    @PerceptionIgnored private var network: ContainerNetwork?
     @PerceptionIgnored private var containerID: String?
 
     init(store: PortForwardingStore) {
@@ -32,7 +32,7 @@ final class NetworkMonitor {
         ports.contains(where: isNew)
     }
 
-    func isNew(_ port: LinuxNetworkStatus.Port) -> Bool {
+    func isNew(_ port: ContainerNetworkStatus.Port) -> Bool {
         if port.failure != nil {
             return !seenFailures.contains(port.id) && !seenPorts.contains(port.id)
         }
@@ -42,33 +42,33 @@ final class NetworkMonitor {
         return port.processes.contains { $0.isSession || $0.isUnspecified }
     }
 
-    func attach(_ runtime: LinuxRuntime?, containerID: String?) {
-        guard runtime !== self.runtime else { return }
-        self.runtime = runtime
+    func attach(_ network: ContainerNetwork?, containerID: String?) {
+        guard network !== self.network else { return }
+        self.network = network
         self.containerID = containerID
         seenPorts = containerID.map(store.seenPorts(in:)) ?? []
         seenFailures = []
-        guard let runtime else {
+        guard let network else {
             ports = []
             return
         }
-        runtime.observeNetworkStatus { [weak runtime] in
+        network.observe { [weak network] in
             Task { @MainActor in
-                guard let runtime, runtime === self.runtime else { return }
-                self.ports = runtime.networkStatus.ports
+                guard let network, network === self.network else { return }
+                self.ports = network.status.ports
             }
         }
-        ports = runtime.networkStatus.ports
+        ports = network.status.ports
     }
 
     @discardableResult
-    func setForwarding(_ port: LinuxPort, enabled: Bool) -> LinuxNetworkStatus.Binding.State? {
-        guard let runtime, let containerID else { return nil }
-        runtime.setForwarding(port, enabled: enabled)
-        ports = runtime.networkStatus.ports
+    func setForwarding(_ port: ContainerPort, enabled: Bool) -> ContainerNetworkStatus.Binding.State? {
+        guard let network, let containerID else { return nil }
+        network.setForwarding(port, enabled: enabled)
+        ports = network.status.ports
         if enabled, let failure = ports.first(where: { $0.id == port })?.failure {
-            runtime.setForwarding(port, enabled: false)
-            ports = runtime.networkStatus.ports
+            network.setForwarding(port, enabled: false)
+            ports = network.status.ports
             return failure
         }
         if enabled {
@@ -91,11 +91,11 @@ final class NetworkMonitor {
         }
     }
 
-    func isAvailable(_ port: LinuxPort) -> Bool {
+    func isAvailable(_ port: ContainerPort) -> Bool {
         ports.contains { $0.id == port && $0.bindings.contains { $0.state == .bound } } || Self.canBind(port)
     }
 
-    private static func canBind(_ port: LinuxPort) -> Bool {
+    private static func canBind(_ port: ContainerPort) -> Bool {
         let type = port.transportProtocol == .tcp ? SOCK_STREAM : SOCK_DGRAM
         return [AF_INET, AF_INET6].allSatisfy { family in
             let descriptor = socket(family, type, 0)
@@ -123,14 +123,14 @@ final class NetworkMonitor {
     }
 }
 
-extension LinuxNetworkStatus.Port {
-    var failure: LinuxNetworkStatus.Binding.State? {
+extension ContainerNetworkStatus.Port {
+    var failure: ContainerNetworkStatus.Binding.State? {
         guard isForwarded else { return nil }
         return bindings.lazy.map(\.state).first { $0 != .bound && $0 != .pending }
     }
 }
 
-private extension LinuxNetworkStatus.Process {
+private extension ContainerNetworkStatus.Process {
     var isUnspecified: Bool {
         address == "0.0.0.0" || address == "::"
     }

@@ -4,12 +4,14 @@ import SwiptermKit
 nonisolated protocol ContainerRuntime: HostCommandRegistry, AnyObject {
     var platform: ContainerPlatform { get }
     var fileSystem: any GuestFileSystem { get }
+    var network: ContainerNetwork { get }
 
     func connect(clipboard: HostClipboard, pasteStaging: HostPasteStaging, location: HostLocation) async throws
     func mount(_ hostDirectory: URL, at guestPath: String, readOnly: Bool) async throws
     func unmount(at guestPath: String) async throws
     func openSession(_ request: GuestSession.Request) async throws -> GuestSession
     func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample]
+    func attach(_ connection: USBConnection, disconnectHandler: @escaping @Sendable () -> Void) async throws -> any GuestUSBDevice
     #if JAILBREAK
         func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32
     #endif
@@ -46,6 +48,12 @@ nonisolated protocol GuestProcess: AnyObject, Sendable {
 }
 
 extension LinuxProcess: GuestProcess {}
+
+nonisolated protocol GuestUSBDevice: Sendable {
+    func detach() async throws
+}
+
+extension LinuxUSBDevice: GuestUSBDevice {}
 
 nonisolated protocol GuestFileSystem: Sendable {
     func fileType(at path: String) async throws -> GuestFileType?

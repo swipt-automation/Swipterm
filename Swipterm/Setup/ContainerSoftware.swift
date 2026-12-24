@@ -42,7 +42,7 @@ nonisolated struct SSHServer: Codable, Equatable, Sendable {
 
     @MainActor
     static func defaultPort(network: NetworkMonitor) -> Int {
-        network.isAvailable(LinuxPort(.tcp, 22)) ? 22 : 10022
+        network.isAvailable(ContainerPort(.tcp, 22)) ? 22 : 10022
     }
 
     var port: Int

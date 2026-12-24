@@ -170,7 +170,7 @@ final class ContainerCreation: Identifiable {
         let job = Job(id: UUID().uuidString, source: source, metadata: metadata)
         store.save(job)
         if case let .create(creation) = request, case let .linux(linux) = creation.system, let ssh = linux.software.ssh {
-            system.portForwarding.setForwarding(true, for: LinuxPort(.tcp, UInt16(ssh.port)), in: job.id)
+            system.portForwarding.setForwarding(true, for: ContainerPort(.tcp, UInt16(ssh.port)), in: job.id)
         }
         self.init(job: job, name: name, store: store, system: system)
     }
