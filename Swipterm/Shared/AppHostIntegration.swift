@@ -8,6 +8,7 @@ final class AppHostIntegration: HostIntegration {
     private let settings: AppSettings
     private let fonts: ImportedFontStore
     private let location: HostLocation
+    private let hostAudio: HostAudio
     #if DEBUG || SIDELOAD
         private let jit: SwiptJIT
     #endif
@@ -23,6 +24,7 @@ final class AppHostIntegration: HostIntegration {
             settings: AppSettings,
             fonts: ImportedFontStore,
             location: HostLocation,
+            audio: HostAudio,
             jit: SwiptJIT,
             hostMounts: HostMountStore,
             clipboard: HostClipboard,
@@ -34,6 +36,7 @@ final class AppHostIntegration: HostIntegration {
             self.settings = settings
             self.fonts = fonts
             self.location = location
+            hostAudio = audio
             self.jit = jit
             self.hostMounts = hostMounts
             hostClipboard = clipboard
@@ -47,6 +50,7 @@ final class AppHostIntegration: HostIntegration {
             settings: AppSettings,
             fonts: ImportedFontStore,
             location: HostLocation,
+            audio: HostAudio,
             hostMounts: HostMountStore,
             clipboard: HostClipboard,
             pasteStaging: HostPasteStaging,
@@ -57,6 +61,7 @@ final class AppHostIntegration: HostIntegration {
             self.settings = settings
             self.fonts = fonts
             self.location = location
+            hostAudio = audio
             self.hostMounts = hostMounts
             hostClipboard = clipboard
             self.pasteStaging = pasteStaging
@@ -67,6 +72,10 @@ final class AppHostIntegration: HostIntegration {
 
     var clipboard: (any LinuxClipboard)? {
         hostClipboard
+    }
+
+    var audio: (any LinuxAudio)? {
+        hostAudio
     }
 
     var activeMounts: [HostMount] {
@@ -113,10 +122,18 @@ final class AppHostIntegration: HostIntegration {
         let location = location
         let pasteStaging = pasteStaging
         let hostMounts = hostMounts
+        #if DEBUG || SIDELOAD
+            let audio = hostAudio
+        #endif
         return HostBoot(
             prepare: { runtime in
                 try HostPasteStaging.prepareHostDirectory()
                 try await runtime.connect(clipboard: clipboard, pasteStaging: pasteStaging, location: location)
+                #if DEBUG || SIDELOAD
+                    if runtime.platform == .macOS {
+                        try await audio.register(on: runtime)
+                    }
+                #endif
                 if !savedMounts.isEmpty {
                     await bootMounts.mount(savedMounts, on: runtime)
                 }

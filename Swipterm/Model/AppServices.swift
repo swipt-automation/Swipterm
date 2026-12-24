@@ -3,6 +3,7 @@ import Foundation
 final class AppServices {
     let settings: AppSettings
     let location: HostLocation
+    let audio = HostAudio()
     let pasteStaging = HostPasteStaging()
     let fonts: ImportedFontStore
     let catalog = LinuxDistributionCatalogStore()
@@ -38,6 +39,7 @@ final class AppServices {
                 settings: settings,
                 fonts: fonts,
                 location: location,
+                audio: audio,
                 jit: jit,
                 hostMounts: hostMounts,
                 clipboard: clipboard,
@@ -51,6 +53,7 @@ final class AppServices {
                 settings: settings,
                 fonts: fonts,
                 location: location,
+                audio: audio,
                 hostMounts: hostMounts,
                 clipboard: clipboard,
                 pasteStaging: pasteStaging,

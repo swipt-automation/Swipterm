@@ -106,6 +106,7 @@ private struct ContentView: View {
                 }
                 Button("OK", role: .cancel) {}
             }
+            .modifier(MicrophoneAccessModifier(audio: services.audio))
             .modifier(OpenURLPromptModifier())
             .modifier(BootFailurePromptModifier())
             .onChangeCompat(of: system.state) { state in

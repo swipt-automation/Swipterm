@@ -732,7 +732,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Swipterm;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Linux programs in Swipterm can connect to devices on your local network and accept connections from them.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "This will let programs in containers access your local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -782,7 +782,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Swipterm;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Linux programs in Swipterm can connect to devices on your local network and accept connections from them.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "This will let programs in containers access your local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

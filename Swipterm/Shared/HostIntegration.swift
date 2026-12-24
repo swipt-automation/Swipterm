@@ -2,6 +2,7 @@ import SwiptermKit
 
 protocol HostIntegration: AnyObject, Sendable {
     var clipboard: (any LinuxClipboard)? { get }
+    var audio: (any LinuxAudio)? { get }
     var activeMounts: [HostMount] { get }
     func prepareBoot(of system: ContainerSystem) -> HostBoot
     func runtimeDidStop(_ runtime: any ContainerRuntime)

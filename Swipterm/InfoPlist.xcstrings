@@ -18,313 +18,313 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكن لبرامج Linux في Swipterm الاتصال بالأجهزة على شبكتك المحلية وقبول الاتصالات منها."
+            "value" : "سيتيح ذلك للبرامج في الحاويات الوصول إلى شبكتك المحلية."
           }
         },
         "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Програмите за Linux в Swipterm могат да се свързват с устройства в локалната Ви мрежа и да приемат връзки от тях."
+            "value" : "Това ще позволи на програмите в контейнерите достъп до локалната Ви мрежа."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm-এর Linux প্রোগ্রামগুলি আপনার লোকাল নেটওয়ার্কের ডিভাইসগুলিতে কানেক্ট করতে পারে এবং সেগুলি থেকে আসা কানেকশন গ্রহণ করতে পারে।"
+            "value" : "এর মাধ্যমে কন্টেনারের প্রোগ্রামগুলি আপনার লোকাল নেটওয়ার্ক অ্যাক্সেস করতে পারবে।"
           }
         },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Els programes Linux del Swipterm poden connectar-se als dispositius de la xarxa local i acceptar-ne connexions."
+            "value" : "Això permetrà que els programes dels contenidors accedeixin a la xarxa local."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linuxové programy ve Swipterm se mohou připojovat k zařízením ve vaší místní síti a přijímat od nich připojení."
+            "value" : "Programy v kontejnerech tak získají přístup k vaší místní síti."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-programmer i Swipterm kan oprette forbindelse til enheder på dit lokale netværk og acceptere forbindelser fra dem."
+            "value" : "Dette giver programmer i containere adgang til dit lokale netværk."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-Programme in Swipterm können sich mit Geräten in deinem lokalen Netzwerk verbinden und Verbindungen von ihnen annehmen."
+            "value" : "Dadurch können Programme in Containern auf dein lokales Netzwerk zugreifen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Τα προγράμματα Linux στο Swipterm μπορούν να συνδέονται σε συσκευές του τοπικού σας δικτύου και να αποδέχονται συνδέσεις από αυτές."
+            "value" : "Αυτό θα επιτρέψει στα προγράμματα μέσα σε κοντέινερ να έχουν πρόσβαση στο τοπικό σας δίκτυο."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux programs in Swipterm can connect to devices on your local network and accept connections from them."
+            "value" : "This will let programs in containers access your local network."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los programas de Linux de Swipterm pueden conectarse a dispositivos de tu red local y aceptar conexiones de ellos."
+            "value" : "Esto permitirá que los programas de los contenedores accedan a tu red local."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los programas de Linux de Swipterm pueden conectarse a dispositivos de tu red local y aceptar conexiones de ellos."
+            "value" : "Esto permitirá que los programas de los contenedores accedan a tu red local."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "برنامه‌های Linux در Swipterm می‌توانند به دستگاه‌های شبکهٔ محلی شما متصل شوند و اتصال‌های آن‌ها را بپذیرند."
+            "value" : "با این کار، برنامه‌های داخل کانتینرها می‌توانند به شبکهٔ محلی شما دسترسی داشته باشند."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swiptermin Linux-ohjelmat voivat muodostaa yhteyden paikallisverkkosi laitteisiin ja hyväksyä yhteyksiä niiltä."
+            "value" : "Tämä antaa säiliöissä oleville ohjelmille pääsyn lähiverkkoosi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les programmes Linux de Swipterm peuvent se connecter aux appareils de votre réseau local et accepter des connexions de leur part."
+            "value" : "Cela permettra aux programmes des conteneurs d’accéder à votre réseau local."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les programmes Linux de Swipterm peuvent se connecter aux appareils de votre réseau local et accepter des connexions de leur part."
+            "value" : "Cela permettra aux programmes des conteneurs d’accéder à votre réseau local."
           }
         },
         "gu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swiptermમાંના Linux પ્રોગ્રામ તમારા સ્થાનિક નેટવર્ક પરના ડિવાઇસ સાથે કનેક્ટ થઈ શકે છે અને તેમની પાસેથી કનેક્શન સ્વીકારી શકે છે."
+            "value" : "આનાથી કન્ટેનરમાંના પ્રોગ્રામ તમારા લોકલ નેટવર્કને ઍક્સેસ કરી શકશે."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "תוכנות Linux ב-Swipterm יכולות להתחבר למכשירים ברשת המקומית ולקבל מהם חיבורים."
+            "value" : "פעולה זו תאפשר לתוכנות במכולות לגשת לרשת המקומית שלך."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm के Linux प्रोग्राम आपके लोकल नेटवर्क के डिवाइस से कनेक्ट हो सकते हैं और उनसे आने वाले कनेक्शन स्वीकार कर सकते हैं।"
+            "value" : "इससे कंटेनर में मौजूद प्रोग्राम आपका लोकल नेटवर्क ऐक्सेस कर सकेंगे।"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux programi u aplikaciji Swipterm mogu se povezati s uređajima na vašoj lokalnoj mreži i prihvaćati veze s njih."
+            "value" : "To će programima u spremnicima omogućiti pristup vašoj lokalnoj mreži."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A Swiptermben futó Linux-programok csatlakozhatnak a helyi hálózat eszközeihez, és fogadhatnak tőlük kapcsolatokat."
+            "value" : "Ez lehetővé teszi, hogy a konténerekben futó programok hozzáférjenek a helyi hálózatához."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program Linux di Swipterm dapat terhubung ke perangkat di jaringan lokal Anda dan menerima koneksi dari perangkat tersebut."
+            "value" : "Ini akan memungkinkan program di dalam kontainer mengakses jaringan lokal Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I programmi Linux in Swipterm possono connettersi ai dispositivi sulla rete locale e accettare connessioni da questi ultimi."
+            "value" : "Ciò consentirà ai programmi nei container di accedere alla tua rete locale."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SwiptermのLinuxプログラムは、ローカルネットワーク上のデバイスに接続したり、それらのデバイスからの接続を受け入れたりできます。"
+            "value" : "これにより、コンテナ内のプログラムがローカルネットワークにアクセスできるようになります。"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ішіндегі Linux бағдарламалары жергілікті желідегі құрылғыларға қосыла алады және олардан келетін қосылымдарды қабылдай алады."
+            "value" : "Бұл контейнерлердегі бағдарламаларға жергілікті желіңізге қол жеткізуге мүмкіндік береді."
           }
         },
         "kn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ನಲ್ಲಿರುವ Linux ಪ್ರೋಗ್ರಾಂಗಳು ನಿಮ್ಮ ಸ್ಥಳೀಯ ನೆಟ್‌ವರ್ಕ್‌ನಲ್ಲಿರುವ ಸಾಧನಗಳಿಗೆ ಕನೆಕ್ಟ್ ಆಗಬಹುದು ಮತ್ತು ಅವುಗಳಿಂದ ಕನೆಕ್ಷನ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸಬಹುದು."
+            "value" : "ಇದರಿಂದ ಕಂಟೇನರ್‌ಗಳಲ್ಲಿರುವ ಪ್ರೋಗ್ರಾಂಗಳು ನಿಮ್ಮ ಸ್ಥಳೀಯ ನೆಟ್‌ವರ್ಕ್ ಅನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm의 Linux 프로그램은 로컬 네트워크에 있는 기기에 연결하거나 해당 기기로부터의 연결을 수락할 수 있습니다."
+            "value" : "이렇게 하면 컨테이너의 프로그램이 로컬 네트워크에 접근할 수 있습니다."
           }
         },
         "lt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Swipterm“ esančios „Linux“ programos gali prisijungti prie jūsų vietinio tinklo įrenginių ir priimti iš jų prisijungimus."
+            "value" : "Tai leis konteineriuose esančioms programoms pasiekti jūsų vietinį tinklą."
           }
         },
         "ml" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm-ലെ Linux പ്രോഗ്രാമുകൾക്ക് നിങ്ങളുടെ ലോക്കൽ നെറ്റ്‌വർക്കിലെ ഉപകരണങ്ങളിലേക്ക് കണക്റ്റ് ചെയ്യാനും അവയിൽ നിന്നുള്ള കണക്ഷനുകൾ സ്വീകരിക്കാനും കഴിയും."
+            "value" : "ഇത് കണ്ടെയ്‌നറുകളിലെ പ്രോഗ്രാമുകളെ നിങ്ങളുടെ ലോക്കൽ നെറ്റ്‌വർക്ക് ആക്‌സസ് ചെയ്യാൻ അനുവദിക്കും."
           }
         },
         "mr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm मधील Linux प्रोग्राम तुमच्या लोकल नेटवर्कवरील डिव्हाइसशी कनेक्ट होऊ शकतात आणि त्यांच्याकडून येणारी कनेक्शन स्वीकारू शकतात."
+            "value" : "यामुळे कंटेनरमधील प्रोग्राम तुमच्या लोकल नेटवर्कचा ॲक्सेस मिळवू शकतील."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program Linux dalam Swipterm boleh menyambung ke peranti pada rangkaian setempat anda dan menerima sambungan daripada peranti tersebut."
+            "value" : "Ini akan membolehkan program dalam bekas mengakses rangkaian setempat anda."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-programmer i Swipterm kan koble til enheter på det lokale nettverket og godta tilkoblinger fra dem."
+            "value" : "Dette gir programmer i containere tilgang til det lokale nettverket."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-programma’s in Swipterm kunnen verbinding maken met apparaten in je lokale netwerk en verbindingen van die apparaten accepteren."
+            "value" : "Hiermee krijgen programma’s in containers toegang tot je lokale netwerk."
           }
         },
         "or" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ରେ ଥିବା Linux ପ୍ରୋଗ୍ରାମ୍ ଆପଣଙ୍କ ଲୋକାଲ୍ ନେଟୱର୍କରେ ଥିବା ଡିଭାଇସ୍ ସହ ସଂଯୋଗ କରିପାରିବେ ଏବଂ ସେଗୁଡ଼ିକଠାରୁ ସଂଯୋଗ ଗ୍ରହଣ କରିପାରିବେ।"
+            "value" : "ଏହା ଦ୍ୱାରା କଣ୍ଟେନରଗୁଡ଼ିକରେ ଥିବା ପ୍ରୋଗ୍ରାମ୍ ଆପଣଙ୍କ ଲୋକାଲ୍ ନେଟୱାର୍କ ଆକ୍ସେସ୍ କରିପାରିବ।"
           }
         },
         "pa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ਵਿਚਲੇ Linux ਪ੍ਰੋਗਰਾਮ ਤੁਹਾਡੇ ਸਥਾਨਕ ਨੈੱਟਵਰਕ ਦੇ ਡੀਵਾਈਸਾਂ ਨਾਲ ਕਨੈਕਟ ਹੋ ਸਕਦੇ ਹਨ ਅਤੇ ਉਨ੍ਹਾਂ ਤੋਂ ਕਨੈਕਸ਼ਨ ਸਵੀਕਾਰ ਕਰ ਸਕਦੇ ਹਨ।"
+            "value" : "ਇਸ ਨਾਲ ਕੰਟੇਨਰਾਂ ਵਿਚਲੇ ਪ੍ਰੋਗਰਾਮ ਤੁਹਾਡੇ ਲੋਕਲ ਨੈੱਟਵਰਕ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਣਗੇ।"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programy systemu Linux w Swipterm mogą łączyć się z urządzeniami w Twojej sieci lokalnej i akceptować połączenia od nich."
+            "value" : "Umożliwi to programom w kontenerach dostęp do Twojej sieci lokalnej."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os programas Linux no Swipterm podem se conectar a dispositivos da sua rede local e aceitar conexões deles."
+            "value" : "Isso permitirá que os programas nos contêineres acessem sua rede local."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os programas Linux no Swipterm podem ligar‑se a dispositivos na rede local e aceitar ligações desses dispositivos."
+            "value" : "Isto permitirá que os programas nos contentores acedam à sua rede local."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programele Linux din Swipterm se pot conecta la dispozitive din rețeaua dvs. locală și pot accepta conexiuni de la acestea."
+            "value" : "Acest lucru va permite programelor din containere să vă acceseze rețeaua locală."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Программы Linux в Swipterm могут подключаться к устройствам в Вашей локальной сети и принимать от них подключения."
+            "value" : "Это позволит программам в контейнерах получать доступ к Вашей локальной сети."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linuxové programy vo Swipterm sa môžu pripájať k zariadeniam vo vašej lokálnej sieti a prijímať od nich pripojenia."
+            "value" : "Programy v kontajneroch tak získajú prístup k vašej lokálnej sieti."
           }
         },
         "sl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programi Linux v aplikaciji Swipterm se lahko povežejo z napravami v vašem lokalnem omrežju in sprejemajo povezave z njih."
+            "value" : "To bo programom v vsebnikih omogočilo dostop do vašega lokalnega omrežja."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-program i Swipterm kan ansluta till enheter i ditt lokala nätverk och ta emot anslutningar från dem."
+            "value" : "Detta ger program i containrar åtkomst till ditt lokala nätverk."
           }
         },
         "ta" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm இல் உள்ள Linux நிரல்கள் உங்கள் உள்ளூர் நெட்வொர்க்கில் உள்ள சாதனங்களுடன் இணையலாம், அவற்றிலிருந்து வரும் இணைப்புகளை ஏற்கலாம்."
+            "value" : "இது கண்டெய்னர்களில் உள்ள நிரல்கள் உங்கள் லோக்கல் நெட்வொர்க்கை அணுக அனுமதிக்கும்."
           }
         },
         "te" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm‌లోని Linux ప్రోగ్రామ్‌లు మీ లోకల్ నెట్‌వర్క్‌లోని పరికరాలకు కనెక్ట్ అవ్వగలవు, వాటి నుండి వచ్చే కనెక్షన్‌లను ఆమోదించగలవు."
+            "value" : "దీని వల్ల కంటైనర్‌లలోని ప్రోగ్రామ్‌లు మీ లోకల్ నెట్‌వర్క్‌ను యాక్సెస్ చేయగలవు."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "โปรแกรม Linux ใน Swipterm สามารถเชื่อมต่อกับอุปกรณ์บนเครือข่ายภายในของคุณและยอมรับการเชื่อมต่อจากอุปกรณ์เหล่านั้นได้"
+            "value" : "การทำเช่นนี้จะอนุญาตให้โปรแกรมในคอนเทนเนอร์เข้าถึงเครือข่ายเฉพาะที่ของคุณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm’deki Linux programları yerel ağınızdaki aygıtlara bağlanabilir ve bu aygıtlardan gelen bağlantıları kabul edebilir."
+            "value" : "Bu, kapsayıcılardaki programların yerel ağınıza erişmesine izin verir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Програми Linux у Swipterm можуть підʼєднуватися до пристроїв у вашій локальній мережі й приймати підключення від них."
+            "value" : "Це дозволить програмам у контейнерах отримувати доступ до вашої локальної мережі."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm میں Linux پروگرامز آپ کے مقامی نیٹ ورک پر موجود ڈیوائسز سے منسلک ہو سکتے ہیں اور ان سے کنکشنز قبول کر سکتے ہیں۔"
+            "value" : "اس سے کنٹینرز میں موجود پروگرامز آپ کے لوکل نیٹ ورک تک رسائی حاصل کر سکیں گے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Các chương trình Linux trong Swipterm có thể kết nối với các thiết bị trên mạng cục bộ của bạn và chấp nhận kết nối từ các thiết bị đó."
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swipterm 中的 Linux 程式可以連接你本地網絡上的裝置，也可以接受這些裝置的連線。"
+            "value" : "Việc này sẽ cho phép các chương trình trong vùng chứa truy cập mạng cục bộ của bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm 中的 Linux 程序可以连接本地网络上的设备，也可以接受这些设备的连接。"
+            "value" : "这将允许容器中的程序访问你的本地网络。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm 中的 Linux 程式可以連線至區域網路上的裝置，也可以接受這些裝置的連線。"
+            "value" : "這將允許容器中的程式取用你的區域網路。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將允許容器中的程式取用你的本地網絡。"
           }
         }
       }
@@ -335,313 +335,313 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يستخدم Swipterm موقعك التقريبي لمواصلة العمل في الخلفية. يمكن لبرامج Linux في Swipterm أيضًا الوصول إلى موقعك."
+            "value" : "سيؤدي ذلك إلى إبقاء الحاويات قيد التشغيل في الخلفية وسيتيح للبرامج الموجودة فيها الوصول إلى موقعك."
           }
         },
         "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm използва приблизителното Ви местоположение, за да продължи да работи във фонов режим. Програмите за Linux в Swipterm също имат достъп до местоположението Ви."
+            "value" : "Това ще поддържа контейнерите работещи във фонов режим и ще позволи на програмите в тях достъп до местоположението Ви."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ব্যাকগ্রাউন্ডে চালু থাকতে Swipterm আপনার আনুমানিক লোকেশন ব্যবহার করে। Swipterm-এর Linux প্রোগ্রামগুলিও আপনার লোকেশন অ্যাক্সেস করতে পারে।"
+            "value" : "এর মাধ্যমে কন্টেনারগুলি ব্যাকগ্রাউন্ডে চালু থাকবে এবং সেগুলির প্রোগ্রামগুলি আপনার লোকেশন অ্যাক্সেস করতে পারবে।"
           }
         },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El Swipterm utilitza la teva ubicació aproximada per continuar executant-se en segon pla. Els programes Linux del Swipterm també poden accedir a la teva ubicació."
+            "value" : "Això mantindrà els contenidors en execució en segon pla i permetrà que els seus programes accedeixin a la teva ubicació."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm používá vaši přibližnou polohu, aby mohl zůstat spuštěný na pozadí. K vaší poloze mají přístup také linuxové programy ve Swipterm."
+            "value" : "Kontejnery tak zůstanou spuštěné na pozadí a programy v nich získají přístup k vaší poloze."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm bruger din omtrentlige lokalitet til at blive ved med at køre i baggrunden. Linux-programmer i Swipterm har også adgang til din lokalitet."
+            "value" : "Dette holder containere kørende i baggrunden og giver programmer i dem adgang til din lokalitet."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm verwendet deinen ungefähren Standort, um im Hintergrund weiter ausgeführt zu werden. Linux-Programme in Swipterm können ebenfalls auf deinen Standort zugreifen."
+            "value" : "Dadurch werden Container im Hintergrund weiter ausgeführt und Programme darin können auf deinen Standort zugreifen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Swipterm χρησιμοποιεί την κατά προσέγγιση τοποθεσία σας για να συνεχίσει να εκτελείται στο παρασκήνιο. Τα προγράμματα Linux στο Swipterm μπορούν επίσης να έχουν πρόσβαση στην τοποθεσία σας."
+            "value" : "Αυτό θα διατηρήσει τα κοντέινερ σε εκτέλεση στο παρασκήνιο και θα επιτρέψει στα προγράμματα μέσα σε αυτά να έχουν πρόσβαση στην τοποθεσία σας."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm uses your approximate location to keep running in the background. Linux programs in Swipterm can also access your location."
+            "value" : "This will keep containers running in the background and let programs in them access your location."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm usa tu ubicación aproximada para seguir ejecutándose en segundo plano. Los programas de Linux de Swipterm también pueden acceder a tu ubicación."
+            "value" : "Esto mantendrá los contenedores en ejecución en segundo plano y permitirá que sus programas accedan a tu ubicación."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm usa tu ubicación aproximada para seguir ejecutándose en segundo plano. Los programas de Linux de Swipterm también pueden acceder a tu ubicación."
+            "value" : "Esto mantendrá los contenedores en ejecución en segundo plano y permitirá que sus programas accedan a tu ubicación."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm از مکان تقریبی شما برای ادامه اجرا در پس‌زمینه استفاده می‌کند. برنامه‌های Linux در Swipterm نیز می‌توانند به مکان شما دسترسی داشته باشند."
+            "value" : "با این کار، کانتینرها در پس‌زمینه درحال اجرا می‌مانند و برنامه‌های داخل آن‌ها می‌توانند به مکان شما دسترسی داشته باشند."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm käyttää likimääräistä sijaintiasi pysyäkseen käynnissä taustalla. Myös Swiptermin Linux-ohjelmat voivat käyttää sijaintiasi."
+            "value" : "Tämä pitää säiliöt käynnissä taustalla ja antaa niissä olevien ohjelmien käyttää sijaintiasi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm utilise votre position approximative pour continuer à fonctionner en arrière-plan. Les programmes Linux de Swipterm peuvent également accéder à votre position."
+            "value" : "Cela maintiendra les conteneurs en cours d’exécution en arrière-plan et permettra à leurs programmes d’accéder à votre position."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm utilise votre position approximative pour continuer à fonctionner en arrière-plan. Les programmes Linux de Swipterm peuvent également accéder à votre position."
+            "value" : "Cela maintiendra les conteneurs en cours d’exécution en arrière-plan et permettra à leurs programmes d’accéder à votre position."
           }
         },
         "gu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "બૅકગ્રાઉન્ડમાં ચાલુ રહેવા માટે Swipterm તમારા અંદાજિત સ્થાનનો ઉપયોગ કરે છે. Swiptermમાંના Linux પ્રોગ્રામ પણ તમારા સ્થાનને ઍક્સેસ કરી શકે છે."
+            "value" : "આનાથી કન્ટેનર બૅકગ્રાઉન્ડમાં ચાલુ રહેશે અને તેમાંના પ્રોગ્રામ તમારા સ્થાનને ઍક્સેસ કરી શકશે."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm משתמש במיקום המשוער שלך כדי להמשיך לפעול ברקע. גם תוכנות Linux ב-Swipterm יכולות לגשת למיקום שלך."
+            "value" : "פעולה זו תשאיר את המכולות פועלות ברקע ותאפשר לתוכנות שבהן לגשת למיקום שלך."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm बैकग्राउंड में चालू रहने के लिए आपकी अनुमानित लोकेशन का उपयोग करता है। Swipterm के Linux प्रोग्राम भी आपकी लोकेशन ऐक्सेस कर सकते हैं।"
+            "value" : "इससे कंटेनर बैकग्राउंड में चालू रहेंगे और उनमें मौजूद प्रोग्राम आपकी लोकेशन ऐक्सेस कर सकेंगे।"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm koristi vašu približnu lokaciju za nastavak rada u pozadini. Linux programi u aplikaciji Swipterm također mogu pristupiti vašoj lokaciji."
+            "value" : "To će održavati spremnike pokrenutima u pozadini i omogućiti programima u njima pristup vašoj lokaciji."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A Swipterm a hozzávetőleges helyzetét használja ahhoz, hogy a háttérben tovább fusson. A Swiptermben futó Linux-programok is hozzáférhetnek a helyzetéhez."
+            "value" : "Ez a háttérben is futva tartja a konténereket, és lehetővé teszi, hogy a bennük futó programok hozzáférjenek a helyzetéhez."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm menggunakan perkiraan lokasi Anda agar tetap berjalan di latar belakang. Program Linux di Swipterm juga dapat mengakses lokasi Anda."
+            "value" : "Ini akan menjaga kontainer tetap berjalan di latar belakang dan memungkinkan program di dalamnya mengakses lokasi Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm utilizza la tua posizione approssimativa per rimanere in esecuzione in background. Anche i programmi Linux in Swipterm possono accedere alla tua posizione."
+            "value" : "Ciò manterrà i container in esecuzione in background e consentirà ai programmi al loro interno di accedere alla tua posizione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swiptermは、バックグラウンドで実行を継続するためにおおよその位置情報を使用します。SwiptermのLinuxプログラムも位置情報にアクセスできます。"
+            "value" : "これにより、コンテナがバックグラウンドで実行され続け、コンテナ内のプログラムが位置情報にアクセスできるようになります。"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm фондық режимде жұмысын жалғастыру үшін шамамен алынған геолокацияңызды пайдаланады. Swipterm ішіндегі Linux бағдарламалары да геолокацияңызға қол жеткізе алады."
+            "value" : "Бұл контейнерлердің фондық режимде жұмысын жалғастыруын қамтамасыз етеді және олардағы бағдарламаларға геолокацияңызға қол жеткізуге мүмкіндік береді."
           }
         },
         "kn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಚಾಲನೆಯಲ್ಲಿರಲು Swipterm ನಿಮ್ಮ ಅಂದಾಜು ಸ್ಥಳವನ್ನು ಬಳಸುತ್ತದೆ. Swipterm ನಲ್ಲಿರುವ Linux ಪ್ರೋಗ್ರಾಂಗಳು ಸಹ ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
+            "value" : "ಇದರಿಂದ ಕಂಟೇನರ್‌ಗಳು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಚಾಲನೆಯಲ್ಲಿರುತ್ತವೆ ಮತ್ತು ಅವುಗಳಲ್ಲಿರುವ ಪ್ರೋಗ್ರಾಂಗಳು ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm은 백그라운드에서 계속 실행하기 위해 사용자의 대략적인 위치를 사용합니다. Swipterm의 Linux 프로그램도 사용자의 위치에 접근할 수 있습니다."
+            "value" : "이렇게 하면 컨테이너가 백그라운드에서 계속 실행되고 컨테이너의 프로그램이 사용자의 위치에 접근할 수 있습니다."
           }
         },
         "lt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Swipterm“ naudoja apytikslius jūsų vietovės duomenis, kad galėtų toliau veikti fone. „Swipterm“ esančios „Linux“ programos taip pat gali pasiekti jūsų vietovės duomenis."
+            "value" : "Tai leis konteineriams toliau veikti fone, o juose esančioms programoms – pasiekti jūsų vietovės duomenis."
           }
         },
         "ml" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "പശ്ചാത്തലത്തിൽ പ്രവർത്തിക്കുന്നത് തുടരാൻ Swipterm നിങ്ങളുടെ ഏകദേശ ലൊക്കേഷൻ ഉപയോഗിക്കുന്നു. Swipterm-ലെ Linux പ്രോഗ്രാമുകൾക്കും നിങ്ങളുടെ ലൊക്കേഷൻ ആക്സസ് ചെയ്യാൻ കഴിയും."
+            "value" : "ഇത് കണ്ടെയ്‌നറുകൾ പശ്ചാത്തലത്തിൽ പ്രവർത്തിക്കുന്നത് നിലനിർത്തുകയും അവയിലെ പ്രോഗ്രാമുകളെ നിങ്ങളുടെ ലൊക്കേഷൻ ആക്‌സസ് ചെയ്യാൻ അനുവദിക്കുകയും ചെയ്യും."
           }
         },
         "mr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बॅकग्राउंडमध्ये सुरू राहण्यासाठी Swipterm तुमचे अंदाजे स्थान वापरते. Swipterm मधील Linux प्रोग्रामदेखील तुमच्या स्थानाचा ॲक्सेस मिळवू शकतात."
+            "value" : "यामुळे कंटेनर बॅकग्राउंडमध्ये सुरू राहतील आणि त्यांमधील प्रोग्राम तुमच्या स्थानाचा ॲक्सेस मिळवू शकतील."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm menggunakan lokasi anggaran anda untuk terus berjalan di latar belakang. Program Linux dalam Swipterm juga boleh mengakses lokasi anda."
+            "value" : "Ini akan memastikan bekas terus berjalan di latar belakang dan membolehkan program di dalamnya mengakses lokasi anda."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm bruker den omtrentlige posisjonen din for å fortsette å kjøre i bakgrunnen. Linux-programmer i Swipterm har også tilgang til posisjonen din."
+            "value" : "Dette holder containere i gang i bakgrunnen og gir programmer i dem tilgang til posisjonen din."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm gebruikt je geschatte locatie om op de achtergrond actief te blijven. Linux-programma’s in Swipterm hebben ook toegang tot je locatie."
+            "value" : "Hiermee blijven containers op de achtergrond actief en krijgen programma’s in die containers toegang tot je locatie."
           }
         },
         "or" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ବ୍ୟାକ୍‌ଗ୍ରାଉଣ୍ଡ୍‌ରେ ଚାଲୁ ରହିବା ପାଇଁ Swipterm ଆପଣଙ୍କ ଆନୁମାନିକ ଲୋକେସନ୍ ବ୍ୟବହାର କରେ। Swipterm ରେ ଥିବା Linux ପ୍ରୋଗ୍ରାମ୍ ମଧ୍ୟ ଆପଣଙ୍କ ଲୋକେସନ୍ ଆକ୍ସେସ୍ କରିପାରିବ।"
+            "value" : "ଏହା ଦ୍ୱାରା କଣ୍ଟେନରଗୁଡ଼ିକ ବ୍ୟାକ୍‌ଗ୍ରାଉଣ୍ଡ୍‌ରେ ଚାଲୁ ରହିବ ଏବଂ ସେଗୁଡ଼ିକରେ ଥିବା ପ୍ରୋଗ୍ରାମ୍ ଆପଣଙ୍କ ଲୋକେସନ୍ ଆକ୍ସେସ୍ କରିପାରିବ।"
           }
         },
         "pa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਚੱਲਦੇ ਰਹਿਣ ਲਈ ਤੁਹਾਡੀ ਅੰਦਾਜ਼ਨ ਲੋਕੇਸ਼ਨ ਵਰਤਦੀ ਹੈ। Swipterm ਵਿਚਲੇ Linux ਪ੍ਰੋਗਰਾਮ ਵੀ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਦੇ ਹਨ।"
+            "value" : "ਇਸ ਨਾਲ ਕੰਟੇਨਰ ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਚੱਲਦੇ ਰਹਿਣਗੇ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿਚਲੇ ਪ੍ਰੋਗਰਾਮ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਣਗੇ।"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm używa Twojego przybliżonego położenia, aby kontynuować działanie w tle. Programy systemu Linux w Swipterm również mogą uzyskiwać dostęp do Twojego położenia."
+            "value" : "Dzięki temu kontenery będą nadal działać w tle, a programy w nich uzyskają dostęp do Twojego położenia."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Swipterm usa sua localização aproximada para continuar em execução em segundo plano. Os programas Linux no Swipterm também podem acessar sua localização."
+            "value" : "Isso manterá os contêineres em execução em segundo plano e permitirá que os programas neles acessem sua localização."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Swipterm utiliza a sua localização aproximada para continuar em execução em segundo plano. Os programas Linux no Swipterm também podem aceder à sua localização."
+            "value" : "Isto manterá os contentores em execução em segundo plano e permitirá que os programas neles contidos acedam à sua localização."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm vă utilizează locația aproximativă pentru a continua să ruleze în fundal. Programele Linux din Swipterm vă pot accesa, de asemenea, locația."
+            "value" : "Acest lucru va menține containerele în execuție în fundal și va permite programelor din ele să vă acceseze locația."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm использует Вашу приблизительную геопозицию, чтобы продолжать работу в фоновом режиме. Программы Linux в Swipterm также могут получать доступ к Вашей геопозиции."
+            "value" : "Это позволит контейнерам продолжать работу в фоновом режиме, а программам в них — получать доступ к Вашей геопозиции."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm používa vašu približnú polohu, aby mohol zostať spustený na pozadí. Prístup k vašej polohe majú aj linuxové programy vo Swipterm."
+            "value" : "Kontajnery tak zostanú spustené na pozadí a programy v nich získajú prístup k vašej polohe."
           }
         },
         "sl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm uporablja vašo približno lokacijo za nadaljnje delovanje v ozadju. Do vaše lokacije lahko dostopajo tudi programi Linux v aplikaciji Swipterm."
+            "value" : "To bo ohranilo delovanje vsebnikov v ozadju in programom v njih omogočilo dostop do vaše lokacije."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm använder din ungefärliga plats för att fortsätta köra i bakgrunden. Linux-program i Swipterm kan också få åtkomst till din plats."
+            "value" : "Detta håller containrar igång i bakgrunden och ger program i dem åtkomst till din plats."
           }
         },
         "ta" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "பின்னணியில் தொடர்ந்து இயங்க Swipterm உங்கள் தோராயமான இருப்பிடத்தைப் பயன்படுத்துகிறது. Swipterm இல் உள்ள Linux நிரல்களும் உங்கள் இருப்பிடத்தை அணுகலாம்."
+            "value" : "இது கண்டெய்னர்களைப் பின்னணியில் தொடர்ந்து இயங்க வைத்து, அவற்றில் உள்ள நிரல்கள் உங்கள் இருப்பிடத்தை அணுக அனுமதிக்கும்."
           }
         },
         "te" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "బ్యాక్‌గ్రౌండ్‌లో రన్ అవుతూ ఉండటానికి Swipterm మీ సుమారు లొకేషన్‌ను ఉపయోగిస్తుంది. Swipterm‌లోని Linux ప్రోగ్రామ్‌లు కూడా మీ లొకేషన్‌ను యాక్సెస్ చేయగలవు."
+            "value" : "దీని వల్ల కంటైనర్‌లు బ్యాక్‌గ్రౌండ్‌లో రన్ అవుతూ ఉంటాయి, వాటిలోని ప్రోగ్రామ్‌లు మీ లొకేషన్‌ను యాక్సెస్ చేయగలవు."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ใช้ตำแหน่งที่ตั้งโดยประมาณของคุณเพื่อทำงานต่อในเบื้องหลัง โปรแกรม Linux ใน Swipterm สามารถเข้าถึงตำแหน่งที่ตั้งของคุณได้ด้วย"
+            "value" : "การทำเช่นนี้จะทำให้คอนเทนเนอร์ทำงานต่อในเบื้องหลังและอนุญาตให้โปรแกรมในคอนเทนเนอร์เข้าถึงตำแหน่งที่ตั้งของคุณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm, arka planda çalışmayı sürdürmek için yaklaşık konumunuzu kullanır. Swipterm’deki Linux programları da konumunuza erişebilir."
+            "value" : "Bu, kapsayıcıların arka planda çalışmayı sürdürmesini sağlar ve içlerindeki programların konumunuza erişmesine izin verir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm використовує вашу приблизну геопозицію, щоб продовжувати роботу у фоновому режимі. Програми Linux у Swipterm також можуть отримувати доступ до вашої геопозиції."
+            "value" : "Це дозволить контейнерам продовжувати роботу у фоновому режимі, а програмам у них — отримувати доступ до вашої геопозиції."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm پس منظر میں چلتے رہنے کے لیے آپ کا تخمینی مقام استعمال کرتا ہے۔ Swipterm میں Linux پروگرامز بھی آپ کے مقام تک رسائی حاصل کر سکتے ہیں۔"
+            "value" : "اس سے کنٹینرز پس منظر میں چلتے رہیں گے اور ان میں موجود پروگرامز آپ کے مقام تک رسائی حاصل کر سکیں گے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm sử dụng vị trí gần đúng của bạn để tiếp tục chạy trong nền. Các chương trình Linux trong Swipterm cũng có thể truy cập vị trí của bạn."
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swipterm 會使用你的大概位置以保持背景執行。Swipterm 中的 Linux 程式也可以取用你的位置。"
+            "value" : "Việc này sẽ giúp vùng chứa tiếp tục chạy trong nền và cho phép các chương trình trong đó truy cập vị trí của bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm 会使用你的大致位置以保持后台运行。Swipterm 中的 Linux 程序也可以访问你的位置信息。"
+            "value" : "这将使容器保持在后台运行，并允许其中的程序访问你的位置信息。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm 會使用你的大概位置以保持背景執行。Swipterm 中的 Linux 程式也可以取用你的位置。"
+            "value" : "這將使容器保持在背景執行，並允許其中的程式取用你的位置。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將使容器保持在背景執行，並允許其中的程式取用你的位置。"
           }
         }
       }
@@ -652,313 +652,630 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يستخدم Swipterm موقعك التقريبي لمواصلة العمل في الخلفية. يمكن لبرامج Linux في Swipterm أيضًا الوصول إلى موقعك."
+            "value" : "سيؤدي ذلك إلى إبقاء الحاويات قيد التشغيل في الخلفية وسيتيح للبرامج الموجودة فيها الوصول إلى موقعك."
           }
         },
         "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm използва приблизителното Ви местоположение, за да продължи да работи във фонов режим. Програмите за Linux в Swipterm също имат достъп до местоположението Ви."
+            "value" : "Това ще поддържа контейнерите работещи във фонов режим и ще позволи на програмите в тях достъп до местоположението Ви."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ব্যাকগ্রাউন্ডে চালু থাকতে Swipterm আপনার আনুমানিক লোকেশন ব্যবহার করে। Swipterm-এর Linux প্রোগ্রামগুলিও আপনার লোকেশন অ্যাক্সেস করতে পারে।"
+            "value" : "এর মাধ্যমে কন্টেনারগুলি ব্যাকগ্রাউন্ডে চালু থাকবে এবং সেগুলির প্রোগ্রামগুলি আপনার লোকেশন অ্যাক্সেস করতে পারবে।"
           }
         },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El Swipterm utilitza la teva ubicació aproximada per continuar executant-se en segon pla. Els programes Linux del Swipterm també poden accedir a la teva ubicació."
+            "value" : "Això mantindrà els contenidors en execució en segon pla i permetrà que els seus programes accedeixin a la teva ubicació."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm používá vaši přibližnou polohu, aby mohl zůstat spuštěný na pozadí. K vaší poloze mají přístup také linuxové programy ve Swipterm."
+            "value" : "Kontejnery tak zůstanou spuštěné na pozadí a programy v nich získají přístup k vaší poloze."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm bruger din omtrentlige lokalitet til at blive ved med at køre i baggrunden. Linux-programmer i Swipterm har også adgang til din lokalitet."
+            "value" : "Dette holder containere kørende i baggrunden og giver programmer i dem adgang til din lokalitet."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm verwendet deinen ungefähren Standort, um im Hintergrund weiter ausgeführt zu werden. Linux-Programme in Swipterm können ebenfalls auf deinen Standort zugreifen."
+            "value" : "Dadurch werden Container im Hintergrund weiter ausgeführt und Programme darin können auf deinen Standort zugreifen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Swipterm χρησιμοποιεί την κατά προσέγγιση τοποθεσία σας για να συνεχίσει να εκτελείται στο παρασκήνιο. Τα προγράμματα Linux στο Swipterm μπορούν επίσης να έχουν πρόσβαση στην τοποθεσία σας."
+            "value" : "Αυτό θα διατηρήσει τα κοντέινερ σε εκτέλεση στο παρασκήνιο και θα επιτρέψει στα προγράμματα μέσα σε αυτά να έχουν πρόσβαση στην τοποθεσία σας."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm uses your approximate location to keep running in the background. Linux programs in Swipterm can also access your location."
+            "value" : "This will keep containers running in the background and let programs in them access your location."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm usa tu ubicación aproximada para seguir ejecutándose en segundo plano. Los programas de Linux de Swipterm también pueden acceder a tu ubicación."
+            "value" : "Esto mantendrá los contenedores en ejecución en segundo plano y permitirá que sus programas accedan a tu ubicación."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm usa tu ubicación aproximada para seguir ejecutándose en segundo plano. Los programas de Linux de Swipterm también pueden acceder a tu ubicación."
+            "value" : "Esto mantendrá los contenedores en ejecución en segundo plano y permitirá que sus programas accedan a tu ubicación."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm از مکان تقریبی شما برای ادامه اجرا در پس‌زمینه استفاده می‌کند. برنامه‌های Linux در Swipterm نیز می‌توانند به مکان شما دسترسی داشته باشند."
+            "value" : "با این کار، کانتینرها در پس‌زمینه درحال اجرا می‌مانند و برنامه‌های داخل آن‌ها می‌توانند به مکان شما دسترسی داشته باشند."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm käyttää likimääräistä sijaintiasi pysyäkseen käynnissä taustalla. Myös Swiptermin Linux-ohjelmat voivat käyttää sijaintiasi."
+            "value" : "Tämä pitää säiliöt käynnissä taustalla ja antaa niissä olevien ohjelmien käyttää sijaintiasi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm utilise votre position approximative pour continuer à fonctionner en arrière-plan. Les programmes Linux de Swipterm peuvent également accéder à votre position."
+            "value" : "Cela maintiendra les conteneurs en cours d’exécution en arrière-plan et permettra à leurs programmes d’accéder à votre position."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm utilise votre position approximative pour continuer à fonctionner en arrière-plan. Les programmes Linux de Swipterm peuvent également accéder à votre position."
+            "value" : "Cela maintiendra les conteneurs en cours d’exécution en arrière-plan et permettra à leurs programmes d’accéder à votre position."
           }
         },
         "gu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "બૅકગ્રાઉન્ડમાં ચાલુ રહેવા માટે Swipterm તમારા અંદાજિત સ્થાનનો ઉપયોગ કરે છે. Swiptermમાંના Linux પ્રોગ્રામ પણ તમારા સ્થાનને ઍક્સેસ કરી શકે છે."
+            "value" : "આનાથી કન્ટેનર બૅકગ્રાઉન્ડમાં ચાલુ રહેશે અને તેમાંના પ્રોગ્રામ તમારા સ્થાનને ઍક્સેસ કરી શકશે."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm משתמש במיקום המשוער שלך כדי להמשיך לפעול ברקע. גם תוכנות Linux ב-Swipterm יכולות לגשת למיקום שלך."
+            "value" : "פעולה זו תשאיר את המכולות פועלות ברקע ותאפשר לתוכנות שבהן לגשת למיקום שלך."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm बैकग्राउंड में चालू रहने के लिए आपकी अनुमानित लोकेशन का उपयोग करता है। Swipterm के Linux प्रोग्राम भी आपकी लोकेशन ऐक्सेस कर सकते हैं।"
+            "value" : "इससे कंटेनर बैकग्राउंड में चालू रहेंगे और उनमें मौजूद प्रोग्राम आपकी लोकेशन ऐक्सेस कर सकेंगे।"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm koristi vašu približnu lokaciju za nastavak rada u pozadini. Linux programi u aplikaciji Swipterm također mogu pristupiti vašoj lokaciji."
+            "value" : "To će održavati spremnike pokrenutima u pozadini i omogućiti programima u njima pristup vašoj lokaciji."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A Swipterm a hozzávetőleges helyzetét használja ahhoz, hogy a háttérben tovább fusson. A Swiptermben futó Linux-programok is hozzáférhetnek a helyzetéhez."
+            "value" : "Ez a háttérben is futva tartja a konténereket, és lehetővé teszi, hogy a bennük futó programok hozzáférjenek a helyzetéhez."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm menggunakan perkiraan lokasi Anda agar tetap berjalan di latar belakang. Program Linux di Swipterm juga dapat mengakses lokasi Anda."
+            "value" : "Ini akan menjaga kontainer tetap berjalan di latar belakang dan memungkinkan program di dalamnya mengakses lokasi Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm utilizza la tua posizione approssimativa per rimanere in esecuzione in background. Anche i programmi Linux in Swipterm possono accedere alla tua posizione."
+            "value" : "Ciò manterrà i container in esecuzione in background e consentirà ai programmi al loro interno di accedere alla tua posizione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swiptermは、バックグラウンドで実行を継続するためにおおよその位置情報を使用します。SwiptermのLinuxプログラムも位置情報にアクセスできます。"
+            "value" : "これにより、コンテナがバックグラウンドで実行され続け、コンテナ内のプログラムが位置情報にアクセスできるようになります。"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm фондық режимде жұмысын жалғастыру үшін шамамен алынған геолокацияңызды пайдаланады. Swipterm ішіндегі Linux бағдарламалары да геолокацияңызға қол жеткізе алады."
+            "value" : "Бұл контейнерлердің фондық режимде жұмысын жалғастыруын қамтамасыз етеді және олардағы бағдарламаларға геолокацияңызға қол жеткізуге мүмкіндік береді."
           }
         },
         "kn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಚಾಲನೆಯಲ್ಲಿರಲು Swipterm ನಿಮ್ಮ ಅಂದಾಜು ಸ್ಥಳವನ್ನು ಬಳಸುತ್ತದೆ. Swipterm ನಲ್ಲಿರುವ Linux ಪ್ರೋಗ್ರಾಂಗಳು ಸಹ ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
+            "value" : "ಇದರಿಂದ ಕಂಟೇನರ್‌ಗಳು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಚಾಲನೆಯಲ್ಲಿರುತ್ತವೆ ಮತ್ತು ಅವುಗಳಲ್ಲಿರುವ ಪ್ರೋಗ್ರಾಂಗಳು ನಿಮ್ಮ ಸ್ಥಳವನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm은 백그라운드에서 계속 실행하기 위해 사용자의 대략적인 위치를 사용합니다. Swipterm의 Linux 프로그램도 사용자의 위치에 접근할 수 있습니다."
+            "value" : "이렇게 하면 컨테이너가 백그라운드에서 계속 실행되고 컨테이너의 프로그램이 사용자의 위치에 접근할 수 있습니다."
           }
         },
         "lt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Swipterm“ naudoja apytikslius jūsų vietovės duomenis, kad galėtų toliau veikti fone. „Swipterm“ esančios „Linux“ programos taip pat gali pasiekti jūsų vietovės duomenis."
+            "value" : "Tai leis konteineriams toliau veikti fone, o juose esančioms programoms – pasiekti jūsų vietovės duomenis."
           }
         },
         "ml" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "പശ്ചാത്തലത്തിൽ പ്രവർത്തിക്കുന്നത് തുടരാൻ Swipterm നിങ്ങളുടെ ഏകദേശ ലൊക്കേഷൻ ഉപയോഗിക്കുന്നു. Swipterm-ലെ Linux പ്രോഗ്രാമുകൾക്കും നിങ്ങളുടെ ലൊക്കേഷൻ ആക്സസ് ചെയ്യാൻ കഴിയും."
+            "value" : "ഇത് കണ്ടെയ്‌നറുകൾ പശ്ചാത്തലത്തിൽ പ്രവർത്തിക്കുന്നത് നിലനിർത്തുകയും അവയിലെ പ്രോഗ്രാമുകളെ നിങ്ങളുടെ ലൊക്കേഷൻ ആക്‌സസ് ചെയ്യാൻ അനുവദിക്കുകയും ചെയ്യും."
           }
         },
         "mr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बॅकग्राउंडमध्ये सुरू राहण्यासाठी Swipterm तुमचे अंदाजे स्थान वापरते. Swipterm मधील Linux प्रोग्रामदेखील तुमच्या स्थानाचा ॲक्सेस मिळवू शकतात."
+            "value" : "यामुळे कंटेनर बॅकग्राउंडमध्ये सुरू राहतील आणि त्यांमधील प्रोग्राम तुमच्या स्थानाचा ॲक्सेस मिळवू शकतील."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm menggunakan lokasi anggaran anda untuk terus berjalan di latar belakang. Program Linux dalam Swipterm juga boleh mengakses lokasi anda."
+            "value" : "Ini akan memastikan bekas terus berjalan di latar belakang dan membolehkan program di dalamnya mengakses lokasi anda."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm bruker den omtrentlige posisjonen din for å fortsette å kjøre i bakgrunnen. Linux-programmer i Swipterm har også tilgang til posisjonen din."
+            "value" : "Dette holder containere i gang i bakgrunnen og gir programmer i dem tilgang til posisjonen din."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm gebruikt je geschatte locatie om op de achtergrond actief te blijven. Linux-programma’s in Swipterm hebben ook toegang tot je locatie."
+            "value" : "Hiermee blijven containers op de achtergrond actief en krijgen programma’s in die containers toegang tot je locatie."
           }
         },
         "or" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ବ୍ୟାକ୍‌ଗ୍ରାଉଣ୍ଡ୍‌ରେ ଚାଲୁ ରହିବା ପାଇଁ Swipterm ଆପଣଙ୍କ ଆନୁମାନିକ ଲୋକେସନ୍ ବ୍ୟବହାର କରେ। Swipterm ରେ ଥିବା Linux ପ୍ରୋଗ୍ରାମ୍ ମଧ୍ୟ ଆପଣଙ୍କ ଲୋକେସନ୍ ଆକ୍ସେସ୍ କରିପାରିବ।"
+            "value" : "ଏହା ଦ୍ୱାରା କଣ୍ଟେନରଗୁଡ଼ିକ ବ୍ୟାକ୍‌ଗ୍ରାଉଣ୍ଡ୍‌ରେ ଚାଲୁ ରହିବ ଏବଂ ସେଗୁଡ଼ିକରେ ଥିବା ପ୍ରୋଗ୍ରାମ୍ ଆପଣଙ୍କ ଲୋକେସନ୍ ଆକ୍ସେସ୍ କରିପାରିବ।"
           }
         },
         "pa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਚੱਲਦੇ ਰਹਿਣ ਲਈ ਤੁਹਾਡੀ ਅੰਦਾਜ਼ਨ ਲੋਕੇਸ਼ਨ ਵਰਤਦੀ ਹੈ। Swipterm ਵਿਚਲੇ Linux ਪ੍ਰੋਗਰਾਮ ਵੀ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਦੇ ਹਨ।"
+            "value" : "ਇਸ ਨਾਲ ਕੰਟੇਨਰ ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਚੱਲਦੇ ਰਹਿਣਗੇ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿਚਲੇ ਪ੍ਰੋਗਰਾਮ ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਣਗੇ।"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm używa Twojego przybliżonego położenia, aby kontynuować działanie w tle. Programy systemu Linux w Swipterm również mogą uzyskiwać dostęp do Twojego położenia."
+            "value" : "Dzięki temu kontenery będą nadal działać w tle, a programy w nich uzyskają dostęp do Twojego położenia."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Swipterm usa sua localização aproximada para continuar em execução em segundo plano. Os programas Linux no Swipterm também podem acessar sua localização."
+            "value" : "Isso manterá os contêineres em execução em segundo plano e permitirá que os programas neles acessem sua localização."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Swipterm utiliza a sua localização aproximada para continuar em execução em segundo plano. Os programas Linux no Swipterm também podem aceder à sua localização."
+            "value" : "Isto manterá os contentores em execução em segundo plano e permitirá que os programas neles contidos acedam à sua localização."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm vă utilizează locația aproximativă pentru a continua să ruleze în fundal. Programele Linux din Swipterm vă pot accesa, de asemenea, locația."
+            "value" : "Acest lucru va menține containerele în execuție în fundal și va permite programelor din ele să vă acceseze locația."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm использует Вашу приблизительную геопозицию, чтобы продолжать работу в фоновом режиме. Программы Linux в Swipterm также могут получать доступ к Вашей геопозиции."
+            "value" : "Это позволит контейнерам продолжать работу в фоновом режиме, а программам в них — получать доступ к Вашей геопозиции."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm používa vašu približnú polohu, aby mohol zostať spustený na pozadí. Prístup k vašej polohe majú aj linuxové programy vo Swipterm."
+            "value" : "Kontajnery tak zostanú spustené na pozadí a programy v nich získajú prístup k vašej polohe."
           }
         },
         "sl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm uporablja vašo približno lokacijo za nadaljnje delovanje v ozadju. Do vaše lokacije lahko dostopajo tudi programi Linux v aplikaciji Swipterm."
+            "value" : "To bo ohranilo delovanje vsebnikov v ozadju in programom v njih omogočilo dostop do vaše lokacije."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm använder din ungefärliga plats för att fortsätta köra i bakgrunden. Linux-program i Swipterm kan också få åtkomst till din plats."
+            "value" : "Detta håller containrar igång i bakgrunden och ger program i dem åtkomst till din plats."
           }
         },
         "ta" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "பின்னணியில் தொடர்ந்து இயங்க Swipterm உங்கள் தோராயமான இருப்பிடத்தைப் பயன்படுத்துகிறது. Swipterm இல் உள்ள Linux நிரல்களும் உங்கள் இருப்பிடத்தை அணுகலாம்."
+            "value" : "இது கண்டெய்னர்களைப் பின்னணியில் தொடர்ந்து இயங்க வைத்து, அவற்றில் உள்ள நிரல்கள் உங்கள் இருப்பிடத்தை அணுக அனுமதிக்கும்."
           }
         },
         "te" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "బ్యాక్‌గ్రౌండ్‌లో రన్ అవుతూ ఉండటానికి Swipterm మీ సుమారు లొకేషన్‌ను ఉపయోగిస్తుంది. Swipterm‌లోని Linux ప్రోగ్రామ్‌లు కూడా మీ లొకేషన్‌ను యాక్సెస్ చేయగలవు."
+            "value" : "దీని వల్ల కంటైనర్‌లు బ్యాక్‌గ్రౌండ్‌లో రన్ అవుతూ ఉంటాయి, వాటిలోని ప్రోగ్రామ్‌లు మీ లొకేషన్‌ను యాక్సెస్ చేయగలవు."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm ใช้ตำแหน่งที่ตั้งโดยประมาณของคุณเพื่อทำงานต่อในเบื้องหลัง โปรแกรม Linux ใน Swipterm สามารถเข้าถึงตำแหน่งที่ตั้งของคุณได้ด้วย"
+            "value" : "การทำเช่นนี้จะทำให้คอนเทนเนอร์ทำงานต่อในเบื้องหลังและอนุญาตให้โปรแกรมในคอนเทนเนอร์เข้าถึงตำแหน่งที่ตั้งของคุณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm, arka planda çalışmayı sürdürmek için yaklaşık konumunuzu kullanır. Swipterm’deki Linux programları da konumunuza erişebilir."
+            "value" : "Bu, kapsayıcıların arka planda çalışmayı sürdürmesini sağlar ve içlerindeki programların konumunuza erişmesine izin verir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm використовує вашу приблизну геопозицію, щоб продовжувати роботу у фоновому режимі. Програми Linux у Swipterm також можуть отримувати доступ до вашої геопозиції."
+            "value" : "Це дозволить контейнерам продовжувати роботу у фоновому режимі, а програмам у них — отримувати доступ до вашої геопозиції."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm پس منظر میں چلتے رہنے کے لیے آپ کا تخمینی مقام استعمال کرتا ہے۔ Swipterm میں Linux پروگرامز بھی آپ کے مقام تک رسائی حاصل کر سکتے ہیں۔"
+            "value" : "اس سے کنٹینرز پس منظر میں چلتے رہیں گے اور ان میں موجود پروگرامز آپ کے مقام تک رسائی حاصل کر سکیں گے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm sử dụng vị trí gần đúng của bạn để tiếp tục chạy trong nền. Các chương trình Linux trong Swipterm cũng có thể truy cập vị trí của bạn."
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swipterm 會使用你的大概位置以保持背景執行。Swipterm 中的 Linux 程式也可以取用你的位置。"
+            "value" : "Việc này sẽ giúp vùng chứa tiếp tục chạy trong nền và cho phép các chương trình trong đó truy cập vị trí của bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm 会使用你的大致位置以保持后台运行。Swipterm 中的 Linux 程序也可以访问你的位置信息。"
+            "value" : "这将使容器保持在后台运行，并允许其中的程序访问你的位置信息。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm 會使用你的大概位置以保持背景執行。Swipterm 中的 Linux 程式也可以取用你的位置。"
+            "value" : "這將使容器保持在背景執行，並允許其中的程式取用你的位置。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將使容器保持在背景執行，並允許其中的程式取用你的位置。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيتيح ذلك للبرامج في الحاويات تسجيل الصوت."
+          }
+        },
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Това ще позволи на програмите в контейнерите да записват звук."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "এর মাধ্যমে কন্টেনারের প্রোগ্রামগুলি অডিও রেকর্ড করতে পারবে।"
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Això permetrà que els programes dels contenidors gravin àudio."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programy v kontejnerech tak budou moci nahrávat zvuk."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette gør det muligt for programmer i containere at optage lyd."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dadurch können Programme in Containern Audio aufnehmen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αυτό θα επιτρέψει στα προγράμματα μέσα σε κοντέινερ να εγγράφουν ήχο."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will let programs in containers record audio."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto permitirá que los programas de los contenedores graben audio."
+          }
+        },
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto permitirá que los programas de los contenedores graben audio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "با این کار، برنامه‌های داخل کانتینرها می‌توانند صدا ضبط کنند."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tämä antaa säiliöissä olevien ohjelmien äänittää."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cela permettra aux programmes des conteneurs d’enregistrer du son."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cela permettra aux programmes des conteneurs d’enregistrer du son."
+          }
+        },
+        "gu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "આનાથી કન્ટેનરમાંના પ્રોગ્રામ ઑડિઓ રેકોર્ડ કરી શકશે."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פעולה זו תאפשר לתוכנות במכולות להקליט שמע."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इससे कंटेनर में मौजूद प्रोग्राम ऑडियो रिकॉर्ड कर सकेंगे।"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To će programima u spremnicima omogućiti snimanje zvuka."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez lehetővé teszi, hogy a konténerekben futó programok hangot rögzítsenek."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ini akan memungkinkan program di dalam kontainer merekam audio."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ciò consentirà ai programmi nei container di registrare audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これにより、コンテナ内のプログラムがオーディオを録音できるようになります。"
+          }
+        },
+        "kk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бұл контейнерлердегі бағдарламаларға аудио жазуға мүмкіндік береді."
+          }
+        },
+        "kn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ಇದರಿಂದ ಕಂಟೇನರ್‌ಗಳಲ್ಲಿರುವ ಪ್ರೋಗ್ರಾಂಗಳು ಆಡಿಯೋ ರೆಕಾರ್ಡ್ ಮಾಡಬಹುದು."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이렇게 하면 컨테이너의 프로그램이 오디오를 녹음할 수 있습니다."
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tai leis konteineriuose esančioms programoms įrašyti garsą."
+          }
+        },
+        "ml" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ഇത് കണ്ടെയ്‌നറുകളിലെ പ്രോഗ്രാമുകളെ ഓഡിയോ റെക്കോർഡ് ചെയ്യാൻ അനുവദിക്കും."
+          }
+        },
+        "mr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यामुळे कंटेनरमधील प्रोग्राम ऑडिओ रेकॉर्ड करू शकतील."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ini akan membolehkan program dalam bekas merakam audio."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette gjør at programmer i containere kan ta opp lyd."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiermee kunnen programma’s in containers audio opnemen."
+          }
+        },
+        "or" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ଏହା ଦ୍ୱାରା କଣ୍ଟେନରଗୁଡ଼ିକରେ ଥିବା ପ୍ରୋଗ୍ରାମ୍ ଅଡିଓ ରେକର୍ଡ କରିପାରିବ।"
+          }
+        },
+        "pa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ਇਸ ਨਾਲ ਕੰਟੇਨਰਾਂ ਵਿਚਲੇ ਪ੍ਰੋਗਰਾਮ ਆਡੀਓ ਰਿਕਾਰਡ ਕਰ ਸਕਣਗੇ।"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umożliwi to programom w kontenerach nagrywanie dźwięku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso permitirá que os programas nos contêineres gravem áudio."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto permitirá que os programas nos contentores gravem áudio."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acest lucru va permite programelor din containere să înregistreze audio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это позволит программам в контейнерах записывать аудио."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programy v kontajneroch tak budú môcť nahrávať zvuk."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To bo programom v vsebnikih omogočilo snemanje zvoka."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detta gör att program i containrar kan spela in ljud."
+          }
+        },
+        "ta" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "இது கண்டெய்னர்களில் உள்ள நிரல்கள் ஆடியோவைப் பதிவுசெய்ய அனுமதிக்கும்."
+          }
+        },
+        "te" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "దీని వల్ల కంటైనర్‌లలోని ప్రోగ్రామ్‌లు ఆడియోను రికార్డ్ చేయగలవు."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การทำเช่นนี้จะอนุญาตให้โปรแกรมในคอนเทนเนอร์บันทึกเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu, kapsayıcılardaki programların ses kaydetmesine izin verir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це дозволить програмам у контейнерах записувати аудіо."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اس سے کنٹینرز میں موجود پروگرامز آڈیو ریکارڈ کر سکیں گے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Việc này sẽ cho phép các chương trình trong vùng chứa ghi âm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这将允许容器中的程序录音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將允許容器中的程式錄音。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將允許容器中的程式錄音。"
           }
         }
       }
@@ -969,317 +1286,317 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكن لبرامج Linux في Swipterm الوصول إلى موقعك الدقيق عند طلب دقة عالية."
+            "value" : "سيتيح ذلك للبرامج في الحاويات الوصول إلى موقعك الدقيق."
           }
         },
         "bg" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Програмите за Linux в Swipterm имат достъп до точното Ви местоположение, когато заявите висока точност."
+            "value" : "Това ще позволи на програмите в контейнерите достъп до точното Ви местоположение."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "আপনি উচ্চ নির্ভুলতার অনুরোধ করলে Swipterm-এর Linux প্রোগ্রামগুলি আপনার সঠিক লোকেশন অ্যাক্সেস করতে পারে।"
+            "value" : "এর মাধ্যমে কন্টেনারের প্রোগ্রামগুলি আপনার সঠিক লোকেশন অ্যাক্সেস করতে পারবে।"
           }
         },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Els programes Linux del Swipterm poden accedir a la teva ubicació exacta quan sol·licites una precisió alta."
+            "value" : "Això permetrà que els programes dels contenidors accedeixin a la teva ubicació exacta."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linuxové programy ve Swipterm mají při vyžádání vysoké přesnosti přístup k vaší přesné poloze."
+            "value" : "Programy v kontejnerech tak získají přístup k vaší přesné poloze."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-programmer i Swipterm har adgang til din præcise lokalitet, når du anmoder om høj nøjagtighed."
+            "value" : "Dette giver programmer i containere adgang til din præcise lokalitet."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-Programme in Swipterm können auf deinen genauen Standort zugreifen, wenn du eine hohe Genauigkeit anforderst."
+            "value" : "Dadurch können Programme in Containern auf deinen genauen Standort zugreifen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Τα προγράμματα Linux στο Swipterm μπορούν να έχουν πρόσβαση στην ακριβή τοποθεσία σας όταν ζητάτε υψηλή ακρίβεια."
+            "value" : "Αυτό θα επιτρέψει στα προγράμματα μέσα σε κοντέινερ να έχουν πρόσβαση στην ακριβή τοποθεσία σας."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux programs in Swipterm can access your precise location when you request high accuracy."
+            "value" : "This will let programs in containers access your precise location."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los programas de Linux de Swipterm pueden acceder a tu ubicación precisa cuando solicitas alta precisión."
+            "value" : "Esto permitirá que los programas de los contenedores accedan a tu ubicación precisa."
           }
         },
         "es-419" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los programas de Linux de Swipterm pueden acceder a tu ubicación precisa cuando solicitas alta precisión."
+            "value" : "Esto permitirá que los programas de los contenedores accedan a tu ubicación precisa."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "برنامه‌های Linux در Swipterm هنگام درخواست دقت بالا می‌توانند به مکان دقیق شما دسترسی داشته باشند."
+            "value" : "با این کار، برنامه‌های داخل کانتینرها می‌توانند به مکان دقیق شما دسترسی داشته باشند."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swiptermin Linux-ohjelmat voivat käyttää tarkkaa sijaintiasi, kun pyydät suurta tarkkuutta."
+            "value" : "Tämä antaa säiliöissä olevien ohjelmien käyttää tarkkaa sijaintiasi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les programmes Linux de Swipterm peuvent accéder à votre position exacte lorsque vous demandez une précision élevée."
+            "value" : "Cela permettra aux programmes des conteneurs d’accéder à votre position exacte."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les programmes Linux de Swipterm peuvent accéder à votre position exacte lorsque vous demandez une précision élevée."
+            "value" : "Cela permettra aux programmes des conteneurs d’accéder à votre position exacte."
           }
         },
         "gu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "જ્યારે તમે ઉચ્ચ ચોકસાઈની વિનંતી કરો ત્યારે Swiptermમાંના Linux પ્રોગ્રામ તમારા ચોક્કસ સ્થાનને ઍક્સેસ કરી શકે છે."
+            "value" : "આનાથી કન્ટેનરમાંના પ્રોગ્રામ તમારા ચોક્કસ સ્થાનને ઍક્સેસ કરી શકશે."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "תוכנות Linux ב-Swipterm יכולות לגשת למיקום המדויק שלך בעת בקשת דיוק גבוה."
+            "value" : "פעולה זו תאפשר לתוכנות במכולות לגשת למיקום המדויק שלך."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "उच्च सटीकता का अनुरोध करने पर Swipterm के Linux प्रोग्राम आपकी सटीक लोकेशन ऐक्सेस कर सकते हैं।"
+            "value" : "इससे कंटेनर में मौजूद प्रोग्राम आपकी सटीक लोकेशन ऐक्सेस कर सकेंगे।"
           }
         },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux programi u aplikaciji Swipterm mogu pristupiti vašoj preciznoj lokaciji kada zatražite visoku preciznost."
+            "value" : "To će programima u spremnicima omogućiti pristup vašoj preciznoj lokaciji."
           }
         },
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A Swiptermben futó Linux-programok nagy pontosság kérésekor hozzáférhetnek a pontos helyzetéhez."
+            "value" : "Ez lehetővé teszi, hogy a konténerekben futó programok hozzáférjenek a pontos helyzetéhez."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program Linux di Swipterm dapat mengakses lokasi tepat Anda saat Anda meminta akurasi tinggi."
+            "value" : "Ini akan memungkinkan program di dalam kontainer mengakses lokasi tepat Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I programmi Linux in Swipterm possono accedere alla tua posizione esatta quando richiedi un’elevata precisione."
+            "value" : "Ciò consentirà ai programmi nei container di accedere alla tua posizione esatta."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SwiptermのLinuxプログラムは、高精度を指定したときに正確な位置情報にアクセスできます。"
+            "value" : "これにより、コンテナ内のプログラムが正確な位置情報にアクセスできるようになります。"
           }
         },
         "kk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Жоғары дәлдікті сұраған кезде Swipterm ішіндегі Linux бағдарламалары нақты геолокацияңызға қол жеткізе алады."
+            "value" : "Бұл контейнерлердегі бағдарламаларға нақты геолокацияңызға қол жеткізуге мүмкіндік береді."
           }
         },
         "kn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ನೀವು ಹೆಚ್ಚಿನ ನಿಖರತೆಯನ್ನು ವಿನಂತಿಸಿದಾಗ Swipterm ನಲ್ಲಿರುವ Linux ಪ್ರೋಗ್ರಾಂಗಳು ನಿಮ್ಮ ನಿಖರವಾದ ಸ್ಥಳವನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
+            "value" : "ಇದರಿಂದ ಕಂಟೇನರ್‌ಗಳಲ್ಲಿರುವ ಪ್ರೋಗ್ರಾಂಗಳು ನಿಮ್ಮ ನಿಖರವಾದ ಸ್ಥಳವನ್ನು ಪ್ರವೇಶಿಸಬಹುದು."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "높은 정확도를 요청하면 Swipterm의 Linux 프로그램이 사용자의 정확한 위치에 접근할 수 있습니다."
+            "value" : "이렇게 하면 컨테이너의 프로그램이 사용자의 정확한 위치에 접근할 수 있습니다."
           }
         },
         "lt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Swipterm“ esančios „Linux“ programos gali pasiekti tikslius jūsų vietovės duomenis, kai prašote didelio tikslumo."
+            "value" : "Tai leis konteineriuose esančioms programoms pasiekti tikslius jūsų vietovės duomenis."
           }
         },
         "ml" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "നിങ്ങൾ ഉയർന്ന കൃത്യത അഭ്യർത്ഥിക്കുമ്പോൾ Swipterm-ലെ Linux പ്രോഗ്രാമുകൾക്ക് നിങ്ങളുടെ കൃത്യമായ ലൊക്കേഷൻ ആക്സസ് ചെയ്യാൻ കഴിയും."
+            "value" : "ഇത് കണ്ടെയ്‌നറുകളിലെ പ്രോഗ്രാമുകളെ നിങ്ങളുടെ കൃത്യമായ ലൊക്കേഷൻ ആക്‌സസ് ചെയ്യാൻ അനുവദിക്കും."
           }
         },
         "mr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "तुम्ही उच्च अचूकतेची विनंती करता तेव्हा Swipterm मधील Linux प्रोग्राम तुमच्या अचूक स्थानाचा ॲक्सेस मिळवू शकतात."
+            "value" : "यामुळे कंटेनरमधील प्रोग्राम तुमच्या अचूक स्थानाचा ॲक्सेस मिळवू शकतील."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Program Linux dalam Swipterm boleh mengakses lokasi tepat anda apabila anda meminta ketepatan tinggi."
+            "value" : "Ini akan membolehkan program dalam bekas mengakses lokasi tepat anda."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-programmer i Swipterm har tilgang til den nøyaktige posisjonen din når du ber om høy nøyaktighet."
+            "value" : "Dette gir programmer i containere tilgang til den nøyaktige posisjonen din."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-programma’s in Swipterm hebben toegang tot je exacte locatie wanneer je om hoge nauwkeurigheid vraagt."
+            "value" : "Hiermee krijgen programma’s in containers toegang tot je exacte locatie."
           }
         },
         "or" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ଆପଣ ଉଚ୍ଚ ସଠିକତା ଅନୁରୋଧ କଲେ Swipterm ରେ ଥିବା Linux ପ୍ରୋଗ୍ରାମ୍ ଆପଣଙ୍କ ସଠିକ୍ ଲୋକେସନ୍ ଆକ୍ସେସ୍ କରିପାରିବେ।"
+            "value" : "ଏହା ଦ୍ୱାରା କଣ୍ଟେନରଗୁଡ଼ିକରେ ଥିବା ପ୍ରୋଗ୍ରାମ୍ ଆପଣଙ୍କ ସଠିକ୍ ଲୋକେସନ୍ ଆକ୍ସେସ୍ କରିପାରିବ।"
           }
         },
         "pa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ਜਦੋਂ ਤੁਸੀਂ ਉੱਚ ਸਟੀਕਤਾ ਦੀ ਬੇਨਤੀ ਕਰਦੇ ਹੋ ਤਾਂ Swipterm ਵਿਚਲੇ Linux ਪ੍ਰੋਗਰਾਮ ਤੁਹਾਡੀ ਸਟੀਕ ਲੋਕੇਸ਼ਨ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਦੇ ਹਨ।"
+            "value" : "ਇਸ ਨਾਲ ਕੰਟੇਨਰਾਂ ਵਿਚਲੇ ਪ੍ਰੋਗਰਾਮ ਤੁਹਾਡੀ ਸਟੀਕ ਲੋਕੇਸ਼ਨ ਤੱਕ ਪਹੁੰਚ ਕਰ ਸਕਣਗੇ।"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programy systemu Linux w Swipterm mogą uzyskiwać dostęp do Twojego dokładnego położenia, gdy zażądasz wysokiej dokładności."
+            "value" : "Umożliwi to programom w kontenerach dostęp do Twojego dokładnego położenia."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os programas Linux no Swipterm podem acessar sua localização precisa quando você solicita alta precisão."
+            "value" : "Isso permitirá que os programas nos contêineres acessem sua localização precisa."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os programas Linux no Swipterm podem aceder à sua localização exata quando solicita elevada precisão."
+            "value" : "Isto permitirá que os programas nos contentores acedam à sua localização exata."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programele Linux din Swipterm vă pot accesa locația precisă atunci când solicitați o precizie ridicată."
+            "value" : "Acest lucru va permite programelor din containere să vă acceseze locația precisă."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Программы Linux в Swipterm могут получать доступ к Вашей точной геопозиции при запросе высокой точности."
+            "value" : "Это позволит программам в контейнерах получать доступ к Вашей точной геопозиции."
           }
         },
         "sk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linuxové programy vo Swipterm majú pri vyžiadaní vysokej presnosti prístup k vašej presnej polohe."
+            "value" : "Programy v kontajneroch tak získajú prístup k vašej presnej polohe."
           }
         },
         "sl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Programi Linux v aplikaciji Swipterm lahko dostopajo do vaše natančne lokacije, ko zahtevate visoko natančnost."
+            "value" : "To bo programom v vsebnikih omogočilo dostop do vaše natančne lokacije."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Linux-program i Swipterm kan få åtkomst till din exakta plats när du begär hög noggrannhet."
+            "value" : "Detta ger program i containrar åtkomst till din exakta plats."
           }
         },
         "ta" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "நீங்கள் அதிக துல்லியத்தைக் கோரும்போது Swipterm இல் உள்ள Linux நிரல்கள் உங்கள் துல்லியமான இருப்பிடத்தை அணுகலாம்."
+            "value" : "இது கண்டெய்னர்களில் உள்ள நிரல்கள் உங்கள் துல்லியமான இருப்பிடத்தை அணுக அனுமதிக்கும்."
           }
         },
         "te" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "మీరు అధిక ఖచ్చితత్వాన్ని అభ్యర్థించినప్పుడు Swipterm‌లోని Linux ప్రోగ్రామ్‌లు మీ ఖచ్చితమైన లొకేషన్‌ను యాక్సెస్ చేయగలవు."
+            "value" : "దీని వల్ల కంటైనర్‌లలోని ప్రోగ్రామ్‌లు మీ ఖచ్చితమైన లొకేషన్‌ను యాక్సెస్ చేయగలవు."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "โปรแกรม Linux ใน Swipterm สามารถเข้าถึงตำแหน่งที่ตั้งที่แม่นยำของคุณได้เมื่อคุณขอความแม่นยำสูง"
+            "value" : "การทำเช่นนี้จะอนุญาตให้โปรแกรมในคอนเทนเนอร์เข้าถึงตำแหน่งที่ตั้งที่แม่นยำของคุณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipterm’deki Linux programları yüksek doğruluk istediğinizde tam konumunuza erişebilir."
+            "value" : "Bu, kapsayıcılardaki programların tam konumunuza erişmesine izin verir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Програми Linux у Swipterm можуть отримувати доступ до вашої точної геопозиції, коли ви запитуєте високу точність."
+            "value" : "Це дозволить програмам у контейнерах отримувати доступ до вашої точної геопозиції."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "جب آپ اعلیٰ درستگی کی درخواست کرتے ہیں تو Swipterm میں Linux پروگرامز آپ کے درست مقام تک رسائی حاصل کر سکتے ہیں۔"
+            "value" : "اس سے کنٹینرز میں موجود پروگرامز آپ کے درست مقام تک رسائی حاصل کر سکیں گے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Các chương trình Linux trong Swipterm có thể truy cập vị trí chính xác của bạn khi bạn yêu cầu độ chính xác cao."
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "當你要求高準確度時，Swipterm 中的 Linux 程式可以取用你的精確位置。"
+            "value" : "Việc này sẽ cho phép các chương trình trong vùng chứa truy cập vị trí chính xác của bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当你请求高精度定位时，Swipterm 中的 Linux 程序可以访问你的精确位置。"
+            "value" : "这将允许容器中的程序访问你的精确位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "當你要求高準確度時，Swipterm 中的 Linux 程式可以取用你的精確位置。"
+            "value" : "這將允許容器中的程式取用你的精確位置。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這將允許容器中的程式取用你的精確位置。"
           }
         }
       }
     }
   },
-  "version" : "1.0"
+  "version" : "1.3"
 }

@@ -36,17 +36,20 @@
 #endif
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Swipterm uses your approximate location to keep running in the background. Linux programs in Swipterm can also access your location.</string>
+	<string>This will keep containers running in the background and let programs in them access your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Swipterm uses your approximate location to keep running in the background. Linux programs in Swipterm can also access your location.</string>
+	<string>This will keep containers running in the background and let programs in them access your location.</string>
 	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
 	<dict>
 		<key>PreciseLocation</key>
-		<string>Linux programs in Swipterm can access your precise location when you request high accuracy.</string>
+		<string>This will let programs in containers access your precise location.</string>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>This will let programs in containers record audio.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
+		<string>audio</string>
 	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>

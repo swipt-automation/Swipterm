@@ -555,7 +555,8 @@ final class ContainerSystem {
                     self.runtimeDidHalt(reason, generation: generation, boot: boot)
                 }
             },
-            clipboard: host.clipboard
+            clipboard: host.clipboard,
+            audio: host.audio
         )
         let host = host
         let makeContainerRuntime = { @Sendable (runtime: LinuxRuntime) in
@@ -654,8 +655,8 @@ final class ContainerSystem {
             let hostBoot = host.prepareBoot(of: self)
             do {
                 try await hostBoot.prepare(booted)
-                try Task.checkCancellation()
                 try await booted.startServices(for: container.metadata.defaultUser)
+                try Task.checkCancellation()
             } catch {
                 await Task.detached { booted.shutdown() }.value
                 throw error
@@ -663,9 +664,9 @@ final class ContainerSystem {
             hostBoot.attach(booted)
             runtime = booted
             state = .running
+            startUsageSampling()
             completeRunningWaiters()
         } catch {
-            startUsageSampling()
             guard self.generation == generation else { return }
             cancelRunningWaiters()
             state = .failed(BootFailure(platform: .macOS, message: error.localizedDescription))
