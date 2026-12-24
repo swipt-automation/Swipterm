@@ -221,7 +221,7 @@ jobs:
           if-no-files-found: error
   publish_nightly:
     name: Publish nightly
-    if: github.ref == 'refs/heads/main' && !cancelled() && !failure() && needs.calculate_version.outputs.app_changed == 'true'
+    if: github.ref == 'refs/heads/main' && !cancelled() && !failure() && needs.build_ios_ipa.result == 'success' && needs.calculate_version.outputs.app_changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -269,7 +269,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
   update_packages:
     name: Update packages
-    if: github.ref == 'refs/heads/main' && !cancelled() && !failure() && needs.calculate_version.outputs.app_changed == 'true'
+    if: github.ref == 'refs/heads/main' && !cancelled() && !failure() && needs.publish_nightly.result == 'success' && needs.calculate_version.outputs.app_changed == 'true'
     needs:
       - calculate_version
       - publish_nightly

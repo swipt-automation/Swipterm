@@ -85,7 +85,7 @@ nonisolated struct HostCommands: Sendable {
             list.append(Command(name: "caffeinate", arguments: "[\(caffeinateModes.map(\.value).joined(separator: "|"))]", description: "Manage background execution"))
         #endif
         #if JAILBREAK
-            list.append(Command(name: "xcode", arguments: xcodeArguments, description: "Install or update Xcode", platform: .macOS, help: xcodeUsage))
+            list.append(Command(name: "xcode", arguments: xcodeArguments, description: xcodeDescription, platform: .macOS, help: xcodeUsage))
         #endif
         #if DEBUG || SIDELOAD
             list.append(Command(name: "jit", arguments: "[status|on|off|token <token>]", description: "Manage JIT compilation", platform: .linux, help: jitUsage))
@@ -368,6 +368,13 @@ nonisolated struct HostCommands: Sendable {
             await fonts.bootstrap()
         }
         let needsSystemFonts = words.count >= 2 && words[0] == "font" && words[1] == "use"
+        #if JAILBREAK
+            let needsXcodeAccounts = words.count >= 4 && words[0] == "xcode" && words[1] == "account"
+                && (words[2] == "login" || words[2] == "logout")
+            let xcodeAccounts = needsXcodeAccounts ? await xcodeAccountCompletionNames() : []
+        #else
+            let xcodeAccounts: [String] = []
+        #endif
         let state = await MainActor.run {
             let otherContainers = store.containers.filter { $0.id != store.activeContainerID }.map { ($0.metadata.name, $0.metadata.platform) }
             let allContainers = store.containers.map { ($0.metadata.name, $0.id, $0.metadata.platform) }
@@ -395,7 +402,8 @@ nonisolated struct HostCommands: Sendable {
                 importedFonts: importedFonts,
                 allMonospaceFonts: allMonospace,
                 tabs: tabs,
-                usb: usbCompletionState()
+                usb: usbCompletionState(),
+                xcodeAccounts: xcodeAccounts
             )
         }
         let items = Self.completionCandidates(for: words, state: state, platform: platform, caller: caller)
@@ -513,12 +521,7 @@ nonisolated struct HostCommands: Sendable {
 
         #if JAILBREAK
             case "xcode":
-                guard words.count == 2 || (words.count == 3 && previous == "install") else { return [] }
-                if current.hasPrefix("-") {
-                    return helpFlags.filter { $0.value.hasPrefix(current) }
-                }
-                guard words.count == 2, "install".hasPrefix(current) else { return [] }
-                return [("install", "Install or update Xcode from a .xip archive")]
+                return xcodeCompletionCandidates(for: Array(words.dropFirst()), accounts: state.xcodeAccounts)
         #endif
 
         #if !DEBUG && !SIDELOAD

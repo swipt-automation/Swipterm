@@ -92,6 +92,7 @@ nonisolated extension HostCommands {
         let allMonospaceFonts: [String]
         let tabs: [(value: String, description: String)]
         let usb: USBCompletionState
+        let xcodeAccounts: [String]
     }
 
     #if DEBUG || SIDELOAD
