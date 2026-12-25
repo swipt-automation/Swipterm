@@ -195,9 +195,15 @@ jobs:
           path: ${{ runner.temp }}/CompilationCache
           key: swift-ios-${{ steps.xcode.outputs.build }}-${{ hashFiles('Swipterm/**', 'Swipterm.xcodeproj/**') }}
           restore-keys: swift-ios-${{ steps.xcode.outputs.build }}-
+      - name: Cache asset catalog
+        uses: actions/cache@v4
+        with:
+          path: build/Assets.car
+          key: assets-ios-${{ steps.xcode.outputs.build }}-${{ hashFiles('Swipterm/Resources/AppIcon.icon/**', 'Swipterm/Assets.xcassets/**', 'Swipterm.xcodeproj/project.pbxproj') }}
       - name: Build
         run: make archive_ios_ipa icon
         env:
+          ASSETS_CAR: build/Assets.car
           XCODEBUILD_FLAGS: -clonedSourcePackagesDirPath ${{ runner.temp }}/SourcePackages MARKETING_VERSION=${{ needs.calculate_version.outputs.version }} CURRENT_PROJECT_VERSION=${{ needs.calculate_version.outputs.build_number }} COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=${{ runner.temp }}/CompilationCache COMPILATION_CACHE_LIMIT_SIZE=2G
       - name: Package dSYMs
         run: |-
