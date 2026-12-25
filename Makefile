@@ -75,21 +75,17 @@ endif
 screenshots_ios:
 	go run ./internal/cmd/screenshots $(SCREENSHOT_FLAGS)
 
-altstore_icon:
-	rm -rf build/altstore
-	mkdir -p build/altstore
+icon:
+	mkdir -p build
 	"$$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" Swipterm/Resources/AppIcon.icon \
-		--export-image --output-file build/altstore/icon.png --platform iOS --rendition Default --width 568 --height 568 --scale 1 > /dev/null
+		--export-image --output-file build/icon.png --platform iOS --rendition Default --width 568 --height 568 --scale 1 > /dev/null
 	# AltStore draws icons on a white background, clipped to a circle or a height/5 corner radius
 	# (AltStore fafd76e, AltStore/Components/AppIconImageView.swift:46-65), so the transparent
 	# corners and edge highlight of the exported squircle show up as a white border.
-	sips --cropToHeightWidth 512 512 build/altstore/icon.png > /dev/null
-
-altstore_source: altstore_icon
-	go run ./internal/cmd/ci altstore
+	sips --cropToHeightWidth 512 512 build/icon.png > /dev/null
 
 fmt:
 	swiftformat Swipterm USBHelper CommandLineTool
 	go fmt ./...
 
-.PHONY: $(XCODE_TARGETS) screenshots_ios altstore_icon altstore_source fmt
+.PHONY: $(XCODE_TARGETS) screenshots_ios icon fmt

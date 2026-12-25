@@ -196,7 +196,7 @@ jobs:
           key: swift-ios-${{ steps.xcode.outputs.build }}-${{ hashFiles('Swipterm/**', 'Swipterm.xcodeproj/**') }}
           restore-keys: swift-ios-${{ steps.xcode.outputs.build }}-
       - name: Build
-        run: make archive_ios_ipa altstore_icon
+        run: make archive_ios_ipa icon
         env:
           XCODEBUILD_FLAGS: -clonedSourcePackagesDirPath ${{ runner.temp }}/SourcePackages MARKETING_VERSION=${{ needs.calculate_version.outputs.version }} CURRENT_PROJECT_VERSION=${{ needs.calculate_version.outputs.build_number }} COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=${{ runner.temp }}/CompilationCache COMPILATION_CACHE_LIMIT_SIZE=2G
       - name: Package dSYMs
@@ -214,7 +214,7 @@ jobs:
             build/Swipterm-iphoneos-arm64.deb
             build/Swipterm-iphoneos-arm64e.deb
             build/Swipterm-iOS.dSYMs.zip
-            build/altstore
+            build/icon.png
           if-no-files-found: error
   publish_nightly:
     name: Publish nightly
@@ -241,10 +241,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Build metadata and AltStore source
-        run: |-
-          go run ./internal/cmd/ci metadata
-          go run ./internal/cmd/ci altstore
+      - name: Build metadata
+        run: go run ./internal/cmd/ci metadata
       - name: Publish
         run: |-
           source .github/github.sh
@@ -256,7 +254,7 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a -f nightly -m "$BUILD_NUMBER" "$GITHUB_SHA"
           retry git push -f origin refs/tags/nightly
           DRAFT=$(retry create_draft nightly-draft --prerelease --target "$GITHUB_SHA" --title "Nightly build" --notes "$NOTES" \
-            build/Swipterm.ipa build/Swipterm.tipa build/Swipterm-iphoneos-arm64.deb build/Swipterm-iphoneos-arm64e.deb build/Swipterm-iOS.dSYMs.zip build/metadata.json build/altstore/altstore.json build/altstore/trollapps.json build/altstore/icon.png)
+            build/Swipterm.ipa build/Swipterm.tipa build/Swipterm-iphoneos-arm64.deb build/Swipterm-iphoneos-arm64e.deb build/Swipterm-iOS.dSYMs.zip build/metadata.json build/icon.png)
           if PREVIOUS=$(retry gh api "repos/$GITHUB_REPOSITORY/releases/tags/nightly" --jq .url); then
             retry delete "$PREVIOUS"
           fi
@@ -359,8 +357,7 @@ jobs:
           git checkout --detach 'nightly^{commit}'
           go run ./internal/cmd/ci restamp_debs
           go run ./internal/cmd/ci metadata
-          go run ./internal/cmd/ci altstore -tag "$TAG"
           retry create_draft "$TAG" --target "$(git rev-parse 'nightly^{commit}')" --notes "$NOTES" \
-            build/Swipterm.ipa build/Swipterm.tipa build/Swipterm-iphoneos-arm64.deb build/Swipterm-iphoneos-arm64e.deb build/Swipterm-iOS.dSYMs.zip build/metadata.json build/icon.png build/altstore/altstore.json build/altstore/trollapps.json
+            build/Swipterm.ipa build/Swipterm.tipa build/Swipterm-iphoneos-arm64.deb build/Swipterm-iphoneos-arm64e.deb build/Swipterm-iOS.dSYMs.zip build/metadata.json build/icon.png
         env:
           GH_TOKEN: ${{ github.token }}
