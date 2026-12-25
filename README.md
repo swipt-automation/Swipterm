@@ -34,7 +34,7 @@
 AltStore source:
 
 ```text
-https://apt.swipt.io/altstore.json
+https://packages.swipt.io/altstore.json
 ```
 
 Or download [Swipterm.ipa](https://github.com/swipt-automation/Swipterm/releases/latest/download/Swipterm.ipa).
@@ -44,7 +44,7 @@ Or download [Swipterm.ipa](https://github.com/swipt-automation/Swipterm/releases
 TrollApps source:
 
 ```text
-https://apt.swipt.io/trollapps.json
+https://packages.swipt.io/trollapps.json
 ```
 
 ### Jailbreak
@@ -52,7 +52,7 @@ https://apt.swipt.io/trollapps.json
 APT repository (rootless and roothide):
 
 ```text
-https://apt.swipt.io/
+https://packages.swipt.io/
 ```
 
 ### Nightly builds
@@ -62,19 +62,19 @@ Nightly builds are available from the [Nightly release](https://github.com/swipt
 AltStore source:
 
 ```text
-https://apt.swipt.io/nightly/altstore.json
+https://packages.swipt.io/nightly/altstore.json
 ```
 
 TrollApps source:
 
 ```text
-https://apt.swipt.io/nightly/trollapps.json
+https://packages.swipt.io/nightly/trollapps.json
 ```
 
 APT repository:
 
 ```text
-https://apt.swipt.io/nightly/
+https://packages.swipt.io/nightly/
 ```
 
 ## Benchmarks
