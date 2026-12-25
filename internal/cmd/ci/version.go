@@ -84,7 +84,7 @@ func calculateVersion(ctx context.Context) {
 		previous = strings.TrimSpace(string(output))
 		if repository != "" {
 			released := nightlyMetadata(repository)
-			if os.Getenv("GITHUB_EVENT_NAME") == "push" && released.Version == version && released.Build.String() == previous &&
+			if os.Getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" && released.Version == version && released.Build.String() == previous &&
 				exec.Command("git", append([]string{"diff", "--quiet", "nightly^{commit}", "HEAD", "--"}, appPaths...)...).Run() == nil {
 				appChanged = false
 			}
