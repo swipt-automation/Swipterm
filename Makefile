@@ -2,15 +2,7 @@ SHELL := /bin/bash -o pipefail
 .SILENT:
 .DEFAULT_GOAL := build_ios_ipa
 
-# Xcode 27.3 maps only PROJECT_DIR, PROJECT_TEMP_DIR and BUILT_PRODUCTS_DIR for *_ENABLE_PROJECT_PREFIX_MAPPING
-# (SWBUniversalPlatform.framework, Swift.xcspec and Clang.xcspec).
-PREFIX_MAPPINGS := $$(DERIVED_DATA_DIR)=/^deriveddata $$(WORKSPACE_DIR)=/^workspace
-DEBUG_SETTINGS := ARCHS=arm64 \
-	COMPILATION_CACHE_ENABLE_CACHING=YES \
-	COMPILATION_CACHE_CAS_PATH=$(abspath $(shell git rev-parse --path-format=absolute --git-common-dir)/../build/CompilationCache) \
-	SWIFT_ENABLE_PREFIX_MAPPING=YES SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=YES \
-	CLANG_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PROJECT_PREFIX_MAPPING=YES \
-	SWIFT_OTHER_PREFIX_MAPPINGS='$(PREFIX_MAPPINGS)' CLANG_OTHER_PREFIX_MAPPINGS='$(PREFIX_MAPPINGS)'
+DEBUG_SETTINGS := ARCHS=arm64
 
 # Xcode writes a new timestamp and new random names into every Assets.car it compiles, so CI passes ASSETS_CAR
 # to keep shipping the same file until the assets change.
