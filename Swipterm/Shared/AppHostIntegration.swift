@@ -11,6 +11,7 @@ final class AppHostIntegration: HostIntegration {
     private let hostAudio: HostAudio
     #if DEBUG || SIDELOAD
         private let jit: JITController
+        private let xcode: XcodeStore
     #endif
     private let hostMounts: HostMountStore
     private let hostClipboard: HostClipboard
@@ -26,6 +27,7 @@ final class AppHostIntegration: HostIntegration {
             location: HostLocation,
             audio: HostAudio,
             jit: JITController,
+            xcode: XcodeStore,
             hostMounts: HostMountStore,
             clipboard: HostClipboard,
             pasteStaging: HostPasteStaging,
@@ -38,6 +40,7 @@ final class AppHostIntegration: HostIntegration {
             self.location = location
             hostAudio = audio
             self.jit = jit
+            self.xcode = xcode
             self.hostMounts = hostMounts
             hostClipboard = clipboard
             self.pasteStaging = pasteStaging
@@ -95,6 +98,7 @@ final class AppHostIntegration: HostIntegration {
                 sessionManager: sessionManager,
                 location: location,
                 jit: jit,
+                xcode: xcode,
                 hostMounts: hostMounts,
                 catalog: catalog
             )
@@ -124,6 +128,7 @@ final class AppHostIntegration: HostIntegration {
         let hostMounts = hostMounts
         #if DEBUG || SIDELOAD
             let audio = hostAudio
+            let xcode = xcode
         #endif
         return HostBoot(
             prepare: { runtime in
@@ -142,12 +147,18 @@ final class AppHostIntegration: HostIntegration {
             },
             attach: { runtime in
                 hostMounts.attach(runtime, state: bootMounts)
+                #if DEBUG || SIDELOAD
+                    xcode.attach(runtime)
+                #endif
             }
         )
     }
 
     func runtimeDidStop(_ runtime: any ContainerRuntime) {
         hostMounts.runtimeDidStop()
+        #if DEBUG || SIDELOAD
+            xcode.runtimeDidStop()
+        #endif
         if let linux = runtime.linux {
             hostClipboard.detach(from: linux)
             pasteStaging.detach(from: linux)

@@ -13,6 +13,9 @@ final class TerminalSessionManager {
     }
 
     private(set) var activeSession: TerminalSession?
+    #if DEBUG || SIDELOAD
+        var pendingToolInstallation: ToolInstallationRequest?
+    #endif
 
     unowned let services: AppServices
 
@@ -90,6 +93,9 @@ final class TerminalSessionManager {
     }
 
     func closeAll() {
+        #if DEBUG || SIDELOAD
+            pendingToolInstallation = nil
+        #endif
         for session in sessions {
             session.close()
         }

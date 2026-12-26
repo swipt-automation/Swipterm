@@ -60,6 +60,11 @@ struct TerminalSessionContentView: View {
                     isPresentingEnd = false
                     isEndAcknowledged = false
                 } else {
+                    #if DEBUG || SIDELOAD
+                        if session.services.sessionManager.pendingToolInstallation?.sessionID == session.id {
+                            isEndAcknowledged = true
+                        }
+                    #endif
                     isPresentingEnd = isVisible && !isEndAcknowledged
                 }
             }

@@ -63,6 +63,18 @@ private struct ContentView: View {
         @Environment(\.locale) private var screenshotLocale
     #endif
 
+    private var keepsScreenAwake: Bool {
+        #if DEBUG || SIDELOAD
+            if services.xcode.installation != nil {
+                return true
+            }
+        #endif
+        let containers = services.containers
+        return services.system.state == .shuttingDown
+            || containers.creations.contains { $0.state == .running }
+            || !containers.exportProgress.isEmpty
+    }
+
     var body: some View {
         WithPerceptionTracking {
             @Perception.Bindable var location = services.location
@@ -97,9 +109,7 @@ private struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView { showSettings = false }
             }
-            .modifier(KeepScreenAwakeModifier(
-                isRequired: system.state == .shuttingDown || containers.creations.contains { $0.state == .running } || !containers.exportProgress.isEmpty
-            ))
+            .modifier(KeepScreenAwakeModifier(isRequired: keepsScreenAwake))
             .alert("No Location Access", isPresented: $location.isPresentingDeniedAlert) {
                 Button("Open Settings") {
                     UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)

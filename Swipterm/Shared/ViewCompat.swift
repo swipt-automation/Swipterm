@@ -166,12 +166,14 @@ struct ContentUnavailableViewCompat: View {
 
 enum SheetDetent: Hashable {
     case medium
+    case large
     case height(CGFloat)
 
     @available(iOS 16, *)
     fileprivate var presentationDetent: PresentationDetent {
         switch self {
         case .medium: .medium
+        case .large: .large
         case let .height(height): .height(height)
         }
     }

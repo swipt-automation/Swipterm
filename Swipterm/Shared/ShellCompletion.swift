@@ -32,8 +32,7 @@ nonisolated enum ShellCompletion {
 
     static func zshScript(for platform: ContainerPlatform) -> String {
         let completeArchive = platform == .macOS ? #"""
-            if [[ "$words[2]" == xcode && "$words[3]" == install ]] &&
-               { [[ $CURRENT == 4 && "$PREFIX" != -* ]] || [[ $CURRENT == 5 && "$words[4]" == -- ]] }; then
+            if [[ "$words[2]" == xcode && "$words[3]" == install && "$words[CURRENT-1]" == --file ]]; then
                 _files -g '*.[xX][iI][pP]'
                 return
             fi

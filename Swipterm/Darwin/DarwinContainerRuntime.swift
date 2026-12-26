@@ -170,6 +170,13 @@
             ]
         }
 
+        func homebrewEnvironment(of account: DarwinAccount) async throws -> [String: String] {
+            // Homebrew updates itself with git, which comes with Xcode.
+            try await environment(of: account).merging([
+                "SHELL": "/bin/bash", "HOMEBREW_NO_ASK": "1", "HOMEBREW_NO_AUTO_UPDATE": "1",
+            ]) { $1 }
+        }
+
         /// Homebrew builds from source on versions of macOS older than HOMEBREW_MACOS_OLDEST_SUPPORTED. The bottles for that
         /// version are installed when HOMEBREW_FAKE_MACOS names it.
         func updateHomebrewEnvironment() async throws {

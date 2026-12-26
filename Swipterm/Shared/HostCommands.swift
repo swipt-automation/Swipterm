@@ -14,6 +14,7 @@ nonisolated struct HostCommands: Sendable {
     let location: HostLocation
     #if DEBUG || SIDELOAD
         let jit: JITController
+        let xcode: XcodeStore
     #endif
     let hostMounts: HostMountStore
     let catalog: LinuxDistributionCatalogStore
@@ -85,6 +86,7 @@ nonisolated struct HostCommands: Sendable {
             list.append(Command(name: "caffeinate", arguments: "[\(caffeinateModes.map(\.value).joined(separator: "|"))]", description: "Manage background execution"))
         #endif
         #if DEBUG || SIDELOAD
+            list.append(Command(name: "select", arguments: selectArguments, description: "Select system tools", platform: .macOS, help: selectUsage))
             list.append(Command(name: "xcode", arguments: xcodeArguments, description: xcodeDescription, platform: .macOS, help: xcodeUsage))
             list.append(Command(name: "jit", arguments: "[status|on|off]", description: "Manage JIT compilation", platform: ContainerPlatform.macOS.supportsJIT ? nil : .linux, help: jitUsage))
             if HostExecution.isAvailable {
@@ -159,6 +161,14 @@ nonisolated struct HostCommands: Sendable {
         return text
     }
 
+    static func table(_ rows: [[String]]) -> String {
+        let widths = rows[0].indices.map { column in rows.map { $0[column].count }.max()! }
+        return rows.map { row in
+            zip(row, widths).map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }
+                .joined(separator: "  ").trimmingCharacters(in: .whitespaces) + "\n"
+        }.joined()
+    }
+
     static func commandUsage(_ name: String, invokedAs commandName: String? = nil) -> String {
         let command = allCommands.first { $0.name == name }!
         let prefix = commandName ?? "swipterm \(name)"
@@ -197,6 +207,13 @@ nonisolated struct HostCommands: Sendable {
                 try await handleOpen(Invocation(invocation, fileSystem: fileSystem), arguments: invocation.arguments[...], commandName: name, strictHelp: false)
             }
         }
+        #if DEBUG || SIDELOAD
+            if platform == .macOS {
+                try await runtime.registerCommand(named: "/usr/local/libexec/swipterm-tool") { invocation in
+                    try await requestToolInstallation(invocation)
+                }
+            }
+        #endif
         try await HostFetchCommand.register(on: runtime, store: store)
         try await ShellCompletion.install(on: runtime.fileSystem, platform: platform)
     }
@@ -247,6 +264,8 @@ nonisolated struct HostCommands: Sendable {
                 return try await handleHost(invocation, arguments: rest)
         #endif
         #if DEBUG || SIDELOAD
+            case "select":
+                return try await handleSelect(invocation, arguments: rest)
             case "xcode":
                 return try await handleXcode(invocation, arguments: rest)
         #endif
@@ -370,8 +389,12 @@ nonisolated struct HostCommands: Sendable {
             let needsXcodeAccounts = words.count >= 4 && words[0] == "xcode" && words[1] == "account"
                 && (words[2] == "login" || words[2] == "logout")
             let xcodeAccounts = needsXcodeAccounts ? await xcodeAccountCompletionNames() : []
+            let xcodeVersions = await xcodeVersionCompletions(for: words)
+            let tools = await selectCompletions(words)
         #else
             let xcodeAccounts: [String] = []
+            let xcodeVersions: [(value: String, description: String)] = []
+            let tools: [(value: String, description: String)] = []
         #endif
         let state = await MainActor.run {
             let otherContainers = store.containers.filter { $0.id != store.activeContainerID }.map { ($0.metadata.name, $0.metadata.platform) }
@@ -401,7 +424,9 @@ nonisolated struct HostCommands: Sendable {
                 allMonospaceFonts: allMonospace,
                 tabs: tabs,
                 usb: usbCompletionState(),
-                xcodeAccounts: xcodeAccounts
+                xcodeAccounts: xcodeAccounts,
+                xcodeVersions: xcodeVersions,
+                tools: tools
             )
         }
         let items = Self.completionCandidates(for: words, state: state, platform: platform, caller: caller)
@@ -518,8 +543,15 @@ nonisolated struct HostCommands: Sendable {
         #endif
 
         #if DEBUG || SIDELOAD
+            case "select":
+                return state.tools
+
             case "xcode":
-                return xcodeCompletionCandidates(for: Array(words.dropFirst()), accounts: state.xcodeAccounts)
+                return xcodeCompletionCandidates(
+                    for: Array(words.dropFirst()),
+                    accounts: state.xcodeAccounts,
+                    versions: state.xcodeVersions
+                )
         #endif
 
         #if !DEBUG && !SIDELOAD

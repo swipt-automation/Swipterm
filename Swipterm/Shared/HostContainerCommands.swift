@@ -266,11 +266,7 @@ nonisolated extension HostCommands {
         for creation in store.creations {
             rows.append([creation.name, creation.state == .running ? "initializing" : "failed", "-", String(creation.id.prefix(8))])
         }
-        let widths = (0 ..< 4).map { column in rows.map { $0[column].count }.max()! }
-        return rows.map { row in
-            zip(row, widths).map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }
-                .joined(separator: "  ").trimmingCharacters(in: .whitespaces) + "\n"
-        }.joined()
+        return Self.table(rows)
     }
 
     private struct CreateOptions {
@@ -557,24 +553,14 @@ nonisolated extension HostCommands {
     }
 
     private func runCreation(_ request: ContainerCreation.Request, invocation: Invocation) async throws -> Int32 {
-        let (output, continuation) = AsyncStream.makeStream(of: Data.self)
-        let creation = try await MainActor.run {
-            let creation = try system.create(request)!
-            _ = creation.console.subscribe { continuation.yield($0) }
-            return creation
-        }
-        let writer = Task {
-            for await chunk in output {
-                try? await invocation.standardOutput.write(chunk)
+        let creation = try await MainActor.run { try system.create(request)! }
+        let state = try await invocation.show(creation.console) {
+            await withTaskCancellationHandler {
+                await creation.completion()
+            } onCancel: {
+                Task { @MainActor in creation.cancel() }
             }
         }
-        let state = await withTaskCancellationHandler {
-            await creation.completion()
-        } onCancel: {
-            Task { @MainActor in creation.cancel() }
-        }
-        continuation.finish()
-        await writer.value
         if case .finished = state {
             return 0
         }

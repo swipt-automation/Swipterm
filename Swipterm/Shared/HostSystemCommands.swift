@@ -91,6 +91,8 @@ nonisolated extension HostCommands {
         let tabs: [(value: String, description: String)]
         let usb: USBCompletionState
         let xcodeAccounts: [String]
+        let xcodeVersions: [(value: String, description: String)]
+        let tools: [(value: String, description: String)]
     }
 
     #if DEBUG || SIDELOAD

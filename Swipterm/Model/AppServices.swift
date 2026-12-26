@@ -16,6 +16,7 @@ final class AppServices {
     private(set) var sessionManager: TerminalSessionManager!
     #if DEBUG || SIDELOAD
         let jit: JITController
+        let xcode: XcodeStore
         let certificates = DeveloperCertificateStore()
     #endif
 
@@ -31,6 +32,7 @@ final class AppServices {
         hostMounts = HostMountStore(database: database)
         #if DEBUG || SIDELOAD
             jit = JITController(store: preferences)
+            xcode = XcodeStore(containers: containers)
         #endif
         let clipboard = HostClipboard()
         #if DEBUG || SIDELOAD
@@ -41,6 +43,7 @@ final class AppServices {
                 location: location,
                 audio: audio,
                 jit: jit,
+                xcode: xcode,
                 hostMounts: hostMounts,
                 clipboard: clipboard,
                 pasteStaging: pasteStaging,

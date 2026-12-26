@@ -173,14 +173,16 @@ nonisolated struct DownloadMeter {
 
     private let start: TimeInterval
     private let name: String
+    private let resumedBytes: Int64
     private var now: TimeInterval
-    private var bytesWritten: Int64 = 0
-    private var totalBytes: Int64?
+    private(set) var bytesWritten: Int64 = 0
+    private(set) var totalBytes: Int64?
     private var samples: [Sample] = []
 
-    init(start: TimeInterval, name: String) {
+    init(start: TimeInterval, name: String, resumedBytes: Int64 = 0) {
         self.start = start
         self.name = name
+        self.resumedBytes = resumedBytes
         now = start
     }
 
@@ -194,19 +196,22 @@ nonisolated struct DownloadMeter {
         }
     }
 
+    var fractionCompleted: Double? {
+        totalBytes.map { Double(bytesWritten) / Double(max($0, 1)) }
+    }
+
+    var remainingTime: TimeInterval? {
+        guard let totalBytes, let recentRate, recentRate > 0 else { return nil }
+        return Double(totalBytes - bytesWritten) / recentRate
+    }
+
     func lines(width: Int) -> [String] {
         let elapsed = now - start
         let complete = totalBytes.map { bytesWritten >= $0 } ?? false
-        let rate = complete ? Double(bytesWritten) / elapsed : recentRate
-        var eta = "--:--"
-        if complete {
-            eta = ConsoleFormat.clock(elapsed)
-        } else if let rate, rate > 0, let totalBytes {
-            eta = ConsoleFormat.clock(Double(totalBytes - bytesWritten) / rate)
-        }
-        let fields = [ConsoleFormat.transfer(bytesWritten, of: totalBytes), rate.map(ConsoleFormat.rate), eta].compactMap(\.self)
-        let fraction = totalBytes.map { Double(bytesWritten) / Double(max($0, 1)) }
-        return ConsoleLayout.progress(name: name, fields: fields, fraction: fraction, width: width)
+        let rate = complete ? Double(bytesWritten - resumedBytes) / elapsed : recentRate
+        let clock = (complete ? elapsed : remainingTime).map(ConsoleFormat.clock) ?? "--:--"
+        let fields = [ConsoleFormat.transfer(bytesWritten, of: totalBytes), rate.map(ConsoleFormat.rate), clock].compactMap(\.self)
+        return ConsoleLayout.progress(name: name, fields: fields, fraction: fractionCompleted, width: width)
     }
 
     private var recentRate: Double? {
@@ -318,7 +323,7 @@ final class ConsoleBuffer {
     private(set) var chunks: [Data] = []
     private(set) var progressEpoch: UInt64 = 0
     private(set) var isClosed = false
-    private var listeners: [UUID: (Data) -> Void] = [:]
+    private var listeners: [UUID: (showsProgress: Bool, handler: (Data) -> Void)] = [:]
     private var openProgress: Progress?
     private var columns: UInt16 = 40
 
@@ -326,13 +331,14 @@ final class ConsoleBuffer {
         ConsoleText.plain(chunks)
     }
 
-    func subscribe(_ handler: @escaping (Data) -> Void) -> UUID {
+    /// Without `showsProgress`, the handler receives a progress bar once, when it ends.
+    func subscribe(showsProgress: Bool = true, _ handler: @escaping (Data) -> Void) -> UUID {
         let id = UUID()
-        for chunk in chunks {
+        for (index, chunk) in chunks.enumerated() where showsProgress || index != openProgress?.chunkIndex {
             handler(chunk)
         }
         if !isClosed {
-            listeners[id] = handler
+            listeners[id] = (showsProgress, handler)
         }
         return id
     }
@@ -347,7 +353,7 @@ final class ConsoleBuffer {
     }
 
     func resize(columns: UInt16) {
-        guard columns != self.columns else { return }
+        guard columns > 0, columns != self.columns else { return }
         self.columns = columns
         if openProgress != nil {
             renderProgress()
@@ -358,7 +364,7 @@ final class ConsoleBuffer {
         guard !isClosed else { return }
         chunks.append(chunk)
         for listener in listeners.values {
-            listener(chunk)
+            listener.handler(chunk)
         }
     }
 
@@ -391,9 +397,12 @@ final class ConsoleBuffer {
 
     func endProgress() {
         progressEpoch &+= 1
-        let rendered = openProgress?.chunkIndex != nil
+        let chunkIndex = openProgress?.chunkIndex
         openProgress = nil
-        if rendered {
+        if let chunkIndex {
+            for listener in listeners.values where !listener.showsProgress {
+                listener.handler(chunks[chunkIndex])
+            }
             append(Data("\r\n".utf8))
         }
     }
@@ -418,8 +427,8 @@ final class ConsoleBuffer {
         }
         progress.lineLengths = lines.map(\.count)
         openProgress = progress
-        for listener in listeners.values {
-            listener(redraw)
+        for listener in listeners.values where listener.showsProgress {
+            listener.handler(redraw)
         }
     }
 }

@@ -366,6 +366,9 @@ private struct TerminalDetailView: View {
         case network
         case usb
         case mount
+        #if DEBUG || SIDELOAD
+            case xcode
+        #endif
 
         var id: Self { self }
     }
@@ -417,11 +420,37 @@ private struct TerminalDetailView: View {
                     case .mount:
                         MountPanel()
                             .environment(sessionManager.services.hostMounts)
+                    #if DEBUG || SIDELOAD
+                        case .xcode:
+                            XcodePanel(store: sessionManager.services.xcode)
+                    #endif
                     }
                 }
                 .onAppear { splitState.isPanelVisible = true }
                 .onDisappear { splitState.isPanelVisible = false }
             }
+            #if DEBUG || SIDELOAD
+            .alert(
+                "Install \(sessionManager.pendingToolInstallation?.package ?? "")?",
+                isPresented: Binding {
+                    sessionManager.pendingToolInstallation != nil
+                } set: { presented in
+                    if !presented {
+                        sessionManager.pendingToolInstallation = nil
+                    }
+                },
+                presenting: sessionManager.pendingToolInstallation
+            ) { request in
+                if let shortcut = request.shortcut {
+                    Button("Install") { sessionManager.addSession(shortcut: shortcut) }
+                } else {
+                    Button("Continue") { panel = .xcode }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { request in
+                Text("“\(request.command)” requires \(request.package).")
+            }
+            #endif
             .onChangeCompat(of: isRunning) { running in
                 if !running {
                     panel = nil
@@ -566,6 +595,9 @@ private struct TerminalDetailView: View {
                 Section {
                     findAndSettings
                 }
+                Section("Management") {
+                    mountAndXcode
+                }
                 powerSection
             } label: {
                 Label("Other", systemImage: "ellipsis")
@@ -607,17 +639,42 @@ private struct TerminalDetailView: View {
                             Text("New Devices")
                         }
                     }
-                    Button {
-                        panel = .mount
-                    } label: {
-                        Label("Mount", systemImage: "folder")
-                    }
+                    mountAndXcode
                 }
                 powerSection
             } label: {
                 ToolbarSymbolLabel(title: "More", symbol: "ellipsis")
             }
             .toolbarSymbolTint()
+        }
+    }
+
+    private var mountAndXcode: some View {
+        WithPerceptionTracking {
+            Button {
+                panel = .mount
+            } label: {
+                Label("Mount", systemImage: "folder")
+            }
+            #if DEBUG || SIDELOAD
+                let xcode = sessionManager.services.xcode
+                if xcode.isAvailable {
+                    Button {
+                        panel = .xcode
+                    } label: {
+                        Label {
+                            Text(verbatim: "Xcode")
+                        } icon: {
+                            Image(systemName: "hammer")
+                        }
+                        if let installation = xcode.installation {
+                            Text(verbatim: installation.phase.title)
+                        } else if xcode.installationFailure != nil {
+                            Text("Failed")
+                        }
+                    }
+                }
+            #endif
         }
     }
 

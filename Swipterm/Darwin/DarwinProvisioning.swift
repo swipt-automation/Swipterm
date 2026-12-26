@@ -85,10 +85,7 @@
             console: ConsoleBuffer
         ) async throws {
             let account = try await container.account(named: user)
-            var environment = try await container.environment(of: account)
-            environment["SHELL"] = "/bin/bash"
-            environment["HOMEBREW_NO_ASK"] = "1"
-            environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
+            let environment = try await container.homebrewEnvironment(of: account)
             let (terminal, slave) = try container.runtime.openTerminal(size: creation.terminalSize)
             let configuration = DarwinProcess.Configuration(
                 user: user,
