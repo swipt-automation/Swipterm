@@ -3,11 +3,6 @@
 <plist version="1.0">
 <dict>
 #if defined(DEBUG) || defined(SIDELOAD)
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>SBAppUsesLocalNotifications</key>
 	<true/>
 	<key>CFBundleURLTypes</key>
@@ -24,13 +19,14 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>sidestore</string>
+		<string>swipdebug</string>
 	</array>
 #endif
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_swipt._tcp</string>
 		<string>_adb-tls-connect._tcp</string>
 #if defined(DEBUG) || defined(SIDELOAD)
+		<string>_swipdebug._tcp</string>
 		<string>_ssh._tcp</string>
 		<string>_device-info._tcp</string>
 #endif

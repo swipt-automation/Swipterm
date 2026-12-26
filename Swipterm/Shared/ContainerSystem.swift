@@ -47,6 +47,7 @@ final class ContainerSystem {
 
     private(set) var console = ConsoleBuffer()
     var pendingOpenURL: URL?
+    var onWillBoot: ((ContainerPlatform) async -> Void)?
     var onWillShutdown: (() -> Void)?
     let network: NetworkMonitor
     let portForwarding: PortForwardingStore
@@ -377,6 +378,7 @@ final class ContainerSystem {
         } else {
             machineBusy = true
         }
+        await onWillBoot?(.linux)
     }
 
     private func releaseMachine() {
@@ -647,6 +649,8 @@ final class ContainerSystem {
         let (use, end) = AsyncStream<Void>.makeStream()
         pendingTeardown = Task { for await _ in use {} }
         defer { end.finish() }
+        await onWillBoot?(.macOS)
+        guard self.generation == generation else { return }
         do {
             let booted = try await ContainerPlatform.requireMacOS().boot(
                 volume: ContainerStore.rootURL(for: container.id, platform: .macOS),

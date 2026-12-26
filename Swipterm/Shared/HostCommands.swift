@@ -13,7 +13,7 @@ nonisolated struct HostCommands: Sendable {
     let sessionManager: TerminalSessionManager?
     let location: HostLocation
     #if DEBUG || SIDELOAD
-        let jit: SwiptJIT
+        let jit: JITController
     #endif
     let hostMounts: HostMountStore
     let catalog: LinuxDistributionCatalogStore
@@ -86,9 +86,7 @@ nonisolated struct HostCommands: Sendable {
         #endif
         #if DEBUG || SIDELOAD
             list.append(Command(name: "xcode", arguments: xcodeArguments, description: xcodeDescription, platform: .macOS, help: xcodeUsage))
-        #endif
-        #if DEBUG || SIDELOAD
-            list.append(Command(name: "jit", arguments: "[status|on|off|token <token>]", description: "Manage JIT compilation", platform: .linux, help: jitUsage))
+            list.append(Command(name: "jit", arguments: "[status|on|off]", description: "Manage JIT compilation", platform: ContainerPlatform.macOS.supportsJIT ? nil : .linux, help: jitUsage))
             if HostExecution.isAvailable {
                 list.append(Command(name: "host", arguments: "[options] [<command> [arg...]]", description: "Run a command or shell on the host", caller: .guest, help: hostUsage))
             }

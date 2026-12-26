@@ -141,8 +141,10 @@
                 let (progress, updates) = AsyncStream.makeStream(of: Int.self, bufferingPolicy: .bufferingNewest(1))
                 async let installation: String = {
                     defer { updates.finish() }
-                    return try await container.runtime.installXcode(from: file, as: user) { fraction in
-                        updates.yield(Int(fraction * 100))
+                    return try await container.runtime.installXcode(from: file, as: user) { progress in
+                        if case let .extracting(fraction) = progress {
+                            updates.yield(Int(fraction * 100))
+                        }
                     }
                 }()
                 var last = -1
@@ -153,8 +155,8 @@
                 if last >= 0 {
                     try await invocation.standardError.write(Data("\n".utf8))
                 }
-                let version = try await installation
-                try await invocation.standardOutput.write(Data("Installed Xcode \(version) in /Applications/Xcode.app\n".utf8))
+                let path = try await installation
+                try await invocation.standardOutput.write(Data("Installed Xcode in \(path)\n".utf8))
                 return 0
             } catch is CancellationError {
                 return 1

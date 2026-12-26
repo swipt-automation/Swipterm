@@ -10,7 +10,7 @@ final class AppHostIntegration: HostIntegration {
     private let location: HostLocation
     private let hostAudio: HostAudio
     #if DEBUG || SIDELOAD
-        private let jit: SwiptJIT
+        private let jit: JITController
     #endif
     private let hostMounts: HostMountStore
     private let hostClipboard: HostClipboard
@@ -25,7 +25,7 @@ final class AppHostIntegration: HostIntegration {
             fonts: ImportedFontStore,
             location: HostLocation,
             audio: HostAudio,
-            jit: SwiptJIT,
+            jit: JITController,
             hostMounts: HostMountStore,
             clipboard: HostClipboard,
             pasteStaging: HostPasteStaging,

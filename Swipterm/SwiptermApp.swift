@@ -9,7 +9,7 @@ enum SwiptermMain {
         #endif
         #if (DEBUG || SIDELOAD) && !targetEnvironment(simulator)
             UnsandboxedPlatform.removeMemoryLimit()
-            SwiptJIT.enableUnsandboxedJIT()
+            JITController.enableUnsandboxedJIT()
         #endif
         SwiptermApp.main()
     }
@@ -125,15 +125,21 @@ private struct ContentView: View {
                     sessionManager.closeAll()
                 }
                 await services.bootstrap()
+                #if DEBUG || SIDELOAD
+                    if system.state == .setup {
+                        await services.jit.willSetUp()
+                    }
+                #endif
             }
             #endif
             #if (DEBUG || SIDELOAD) && (!SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator))
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                services.jit.refresh()
+                services.jit.didBecomeActive()
             }
             #endif
             #if DEBUG || SIDELOAD
             .modifier(CertificateImportFailureModifier(isEnabled: !showSettings && !hasFailed))
+            .modifier(JITAlertModifier(isEnabled: !showSettings && !hasFailed))
             .onOpenURL { url in
                 services.certificates.handleCallback(url)
             }

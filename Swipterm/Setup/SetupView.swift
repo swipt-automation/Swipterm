@@ -68,8 +68,8 @@ struct SetupView: View {
                         }
                     }
                     #if DEBUG || SIDELOAD
-                        if isInitialSetup, draft.platform == .linux {
-                            JITRow()
+                        if isInitialSetup, draft.platform.supportsJIT {
+                            JITRow(platform: draft.platform)
                         }
                         if draft.platform == .macOS, DarwinSupport.shared?.extensions != nil {
                             DeveloperCertificateRow()

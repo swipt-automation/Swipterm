@@ -51,7 +51,6 @@ nonisolated extension HostCommands {
             ("status", "Show current JIT status"),
             ("on", "Enable JIT compilation"),
             ("off", "Disable JIT compilation"),
-            ("token", "Set Swipt authentication token"),
         ]
 
         static let jitUsage = usage("swipterm jit [command]", [
@@ -59,7 +58,6 @@ nonisolated extension HostCommands {
                 ("status", "Show current JIT status (default)"),
                 ("on", "Enable JIT compilation"),
                 ("off", "Disable JIT compilation"),
-                ("token <token>", "Set Swipt authentication token"),
             ]),
         ])
     #endif
@@ -103,7 +101,7 @@ nonisolated extension HostCommands {
                     try await invocation.standardError.write(Data(Self.jitUsage.utf8))
                     return 2
                 }
-                let text = await jit.commandStatusDescription
+                let text = await jit.commandStatusDescription(for: platform)
                 try await invocation.standardOutput.write(Data((text + "\n").utf8))
                 return 0
             case "on":
@@ -112,7 +110,7 @@ nonisolated extension HostCommands {
                     return 2
                 }
                 do {
-                    try await jit.enableFromCommand()
+                    try await jit.enable(for: platform)
                     return 0
                 } catch is CancellationError {
                     return 1
@@ -125,15 +123,7 @@ nonisolated extension HostCommands {
                     try await invocation.standardError.write(Data(Self.jitUsage.utf8))
                     return 2
                 }
-                await MainActor.run { jit.setEnabled(false) }
-                return 0
-            case "token":
-                guard arguments.count == 2 else {
-                    try await invocation.standardError.write(Data("usage: swipterm jit token <token>\n".utf8))
-                    return 2
-                }
-                let value = arguments[arguments.index(after: arguments.startIndex)]
-                await MainActor.run { jit.updateToken(value) }
+                await jit.disable()
                 return 0
             case "-h", "--help":
                 try await invocation.standardOutput.write(Data(Self.jitUsage.utf8))

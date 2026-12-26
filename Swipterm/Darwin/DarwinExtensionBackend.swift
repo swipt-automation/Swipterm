@@ -67,7 +67,17 @@
                 }
                 isAppGroupVerified = true
             }
-            return try DarwinWorkers(launcher: launcher, signer: signer(for: certificate!))
+            return try DarwinWorkers(
+                launcher: launcher,
+                signer: signer(for: certificate!),
+                jit: ExtensionJIT.shared,
+                jitHistory: Self.caches.appendingPathComponent("DarwinJITHistory")
+            )
+        }
+
+        private static var caches: URL {
+            AppSigning.appGroup?.containerURL.appendingPathComponent("Library/Caches", isDirectory: true)
+                ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         }
 
         /// Containers that still run keep the signer of a certificate that has been replaced, so each has its own directory.
@@ -77,9 +87,7 @@
                 return signer
             }
             let fileManager = FileManager.default
-            let caches = AppSigning.appGroup?.containerURL.appendingPathComponent("Library/Caches", isDirectory: true)
-                ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            let directory = caches.appendingPathComponent("DarwinSignedCache", isDirectory: true)
+            let directory = Self.caches.appendingPathComponent("DarwinSignedCache", isDirectory: true)
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
             if signers.isEmpty {
                 for item in try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) where item.lastPathComponent != name {

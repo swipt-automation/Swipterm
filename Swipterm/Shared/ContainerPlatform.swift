@@ -15,6 +15,20 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
 
     static let available: [Self] = macOSSupport == nil ? [.linux] : [.linux, .macOS]
 
+    #if DEBUG || SIDELOAD
+        var supportsJIT: Bool {
+            switch self {
+            case .linux:
+                return true
+            case .macOS:
+                if #available(iOS 26, *) {
+                    return DarwinSupport.shared?.extensions != nil
+                }
+                return false
+            }
+        }
+    #endif
+
     static func requireMacOS() throws -> any MacOSSupport {
         guard let macOSSupport else {
             throw POSIXError(.ENOTSUP)

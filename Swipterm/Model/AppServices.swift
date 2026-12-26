@@ -15,7 +15,7 @@ final class AppServices {
     let host: AppHostIntegration
     private(set) var sessionManager: TerminalSessionManager!
     #if DEBUG || SIDELOAD
-        let jit: SwiptJIT
+        let jit: JITController
         let certificates = DeveloperCertificateStore()
     #endif
 
@@ -30,7 +30,7 @@ final class AppServices {
         portForwarding = PortForwardingStore(database: database)
         hostMounts = HostMountStore(database: database)
         #if DEBUG || SIDELOAD
-            jit = SwiptJIT(store: preferences)
+            jit = JITController(store: preferences)
         #endif
         let clipboard = HostClipboard()
         #if DEBUG || SIDELOAD
@@ -71,7 +71,7 @@ final class AppServices {
         private lazy var bootstrapping = Task { @MainActor in
             async let jobs = containers.load()
             #if DEBUG || SIDELOAD
-                jit.refresh()
+                system.onWillBoot = jit.willBoot
             #endif
             await fonts.bootstrap()
             system.bootstrap(jobs: await jobs)

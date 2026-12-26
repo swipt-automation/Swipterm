@@ -83,7 +83,7 @@ struct TerminalSessionContentView: View {
 
     private var isEnablingJIT: Bool {
         #if DEBUG || SIDELOAD
-            session.services.jit.status == .enabling
+            session.services.jit.isEnabling
         #else
             false
         #endif

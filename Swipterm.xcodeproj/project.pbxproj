@@ -37,6 +37,7 @@
 		5D000000000000000000020C /* DarwinWorker.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5D0000000000000000000105 /* DarwinWorker.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		5D000000000000000000020D /* darwin-system.aar in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000000000000000000107 /* darwin-system.aar */; };
 		5D000000000000000000020E /* darwin-system.version in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000000000000000000108 /* darwin-system.version */; };
+		5D000000000000000000020F /* SwipDebugKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5D0000000000000000000A11 /* SwipDebugKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -106,7 +107,7 @@
 		5D0000000000000000000104 /* swipterm-cli */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "swipterm-cli"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0000000000000000000105 /* DarwinWorker.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DarwinWorker.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0000000000000000000106 /* libdarwin_runner.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libdarwin_runner.dylib; path = LibSwiptermDarwinWorker.framework/libdarwin_runner.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
-		5D0000000000000000000107 /* darwin-system.aar */ = {isa = PBXFileReference; lastKnownFileType = file; path = "darwin-system.aar"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5D0000000000000000000107 /* darwin-system.aar */ = {isa = PBXFileReference; path = "darwin-system.aar"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0000000000000000000108 /* darwin-system.version */ = {isa = PBXFileReference; lastKnownFileType = text; path = "darwin-system.version"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -130,13 +131,6 @@
 				Shared/UnsandboxedPlatform.swift,
 			);
 			target = 5D0000000000000000000504 /* CommandLineTool */;
-		};
-		5D0000000000000000000313 /* Exceptions for "DarwinWorker" folder in "DarwinWorker" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 5D0000000000000000000505 /* DarwinWorker */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -167,9 +161,6 @@
 		};
 		5D0000000000000000000305 /* DarwinWorker */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				5D0000000000000000000313 /* Exceptions for "DarwinWorker" folder in "DarwinWorker" target */,
-			);
 			path = DarwinWorker;
 			sourceTree = "<group>";
 		};
@@ -186,6 +177,7 @@
 				5D0000000000000000000204 /* GRDB in Frameworks */,
 				5D0000000000000000000205 /* Perception in Frameworks */,
 				5D0000000000000000000209 /* SwiptermDarwin in Frameworks */,
+				5D000000000000000000020F /* SwipDebugKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -279,6 +271,7 @@
 				5D0000000000000000000A07 /* GRDB */,
 				5D0000000000000000000A09 /* Perception */,
 				5D0000000000000000000A0D /* SwiptermDarwin */,
+				5D0000000000000000000A11 /* SwipDebugKit */,
 			);
 			productName = Swipterm;
 			productReference = 5D0000000000000000000101 /* Swipterm.app */;
@@ -465,6 +458,7 @@
 				5D0000000000000000000A04 /* XCRemoteSwiftPackageReference "SwiptermKit" */,
 				5D0000000000000000000A06 /* XCRemoteSwiftPackageReference "GRDB" */,
 				5D0000000000000000000A08 /* XCRemoteSwiftPackageReference "swift-perception" */,
+				5D0000000000000000000A10 /* XCRemoteSwiftPackageReference "SwipDebug" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5D0000000000000000000013 /* Products */;
@@ -646,9 +640,9 @@
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(SWIPTERM_BUILD_CONDITION) $(SWIPTERM_JAILBREAK_CONDITION) $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIPTERM_BUILD_CONDITION = DEBUG;
 				SWIPTERM_JAILBREAK_CONDITION = "";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
 		};
@@ -721,14 +715,15 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = P8XK3KHB48;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
-				EXCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_DARWIN_PRODUCTS)";
-				EXCLUDED_SOURCE_FILE_NAMES = "$(SWIPTERM_DARWIN_PRODUCTS)";
+				EXCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_DARWIN_PRODUCTS) SwipDebug*";
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SWIPTERM_DARWIN_PRODUCTS)",
+					"SwipDebug*",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
 				INCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_INCLUDED_$(SWIPTERM_BUILD_CONDITION))";
 				INCLUDED_SOURCE_FILE_NAMES = "$(SWIPTERM_INCLUDED_$(SWIPTERM_BUILD_CONDITION))";
-				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Swipterm/Info.plist;
-				INFOPLIST_PREPROCESS = YES;
-				INFOPLIST_PREPROCESSOR_DEFINITIONS = "$(SWIFT_ACTIVE_COMPILATION_CONDITIONS)";
 				INFOPLIST_KEY_CFBundleDisplayName = Swipterm;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -738,6 +733,8 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "$(SWIFT_ACTIVE_COMPILATION_CONDITIONS)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -754,10 +751,10 @@
 				SWIFT_VERSION = 6.0;
 				SWIPTERM_DARWIN_PRODUCTS = "SwiptermDarwin* LibSwiptermDarwin.framework DarwinWorker DarwinWorker.appex DarwinSystem darwin-system.*";
 				SWIPTERM_DARWIN_SYSTEM_ = "DarwinSystem darwin-system.*";
-				SWIPTERM_LOOSE_DARWIN_SYSTEM_ = "darwin-system";
 				SWIPTERM_INCLUDED_DARWIN = "SwiptermDarwin SwiptermDarwin-product SwiptermDarwin.o SwiptermDarwinSystem.o LibSwiptermDarwin.framework DarwinWorker DarwinWorker.appex $(SWIPTERM_DARWIN_SYSTEM_$(SWIPTERM_JAILBREAK_CONDITION))";
-				SWIPTERM_INCLUDED_DEBUG = "$(SWIPTERM_INCLUDED_DARWIN)";
-				SWIPTERM_INCLUDED_SIDELOAD = "$(SWIPTERM_INCLUDED_DARWIN)";
+				SWIPTERM_INCLUDED_DEBUG = "$(SWIPTERM_INCLUDED_DARWIN) SwipDebug*";
+				SWIPTERM_INCLUDED_SIDELOAD = "$(SWIPTERM_INCLUDED_DARWIN) SwipDebug*";
+				SWIPTERM_LOOSE_DARWIN_SYSTEM_ = "darwin-system";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -771,14 +768,15 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = P8XK3KHB48;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
-				EXCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_DARWIN_PRODUCTS)";
-				EXCLUDED_SOURCE_FILE_NAMES = "$(SWIPTERM_DARWIN_PRODUCTS)";
+				EXCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_DARWIN_PRODUCTS) SwipDebug*";
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(SWIPTERM_DARWIN_PRODUCTS)",
+					"SwipDebug*",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
 				INCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_INCLUDED_$(SWIPTERM_BUILD_CONDITION))";
 				INCLUDED_SOURCE_FILE_NAMES = "$(SWIPTERM_INCLUDED_$(SWIPTERM_BUILD_CONDITION))";
-				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Swipterm/Info.plist;
-				INFOPLIST_PREPROCESS = YES;
-				INFOPLIST_PREPROCESSOR_DEFINITIONS = "$(SWIFT_ACTIVE_COMPILATION_CONDITIONS)";
 				INFOPLIST_KEY_CFBundleDisplayName = Swipterm;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -788,6 +786,8 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "$(SWIFT_ACTIVE_COMPILATION_CONDITIONS)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -804,10 +804,10 @@
 				SWIFT_VERSION = 6.0;
 				SWIPTERM_DARWIN_PRODUCTS = "SwiptermDarwin* LibSwiptermDarwin.framework DarwinWorker DarwinWorker.appex DarwinSystem darwin-system.*";
 				SWIPTERM_DARWIN_SYSTEM_ = "DarwinSystem darwin-system.*";
-				SWIPTERM_LOOSE_DARWIN_SYSTEM_ = "darwin-system";
 				SWIPTERM_INCLUDED_DARWIN = "SwiptermDarwin SwiptermDarwin-product SwiptermDarwin.o SwiptermDarwinSystem.o LibSwiptermDarwin.framework DarwinWorker DarwinWorker.appex $(SWIPTERM_DARWIN_SYSTEM_$(SWIPTERM_JAILBREAK_CONDITION))";
-				SWIPTERM_INCLUDED_DEBUG = "$(SWIPTERM_INCLUDED_DARWIN)";
-				SWIPTERM_INCLUDED_SIDELOAD = "$(SWIPTERM_INCLUDED_DARWIN)";
+				SWIPTERM_INCLUDED_DEBUG = "$(SWIPTERM_INCLUDED_DARWIN) SwipDebug*";
+				SWIPTERM_INCLUDED_SIDELOAD = "$(SWIPTERM_INCLUDED_DARWIN) SwipDebug*";
+				SWIPTERM_LOOSE_DARWIN_SYSTEM_ = "darwin-system";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -849,7 +849,10 @@
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				INSTALL_PATH = /usr/libexec;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_NAME = "usb-helper";
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -862,7 +865,10 @@
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				INSTALL_PATH = /usr/libexec;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_NAME = "usb-helper";
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -875,7 +881,10 @@
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				INSTALL_PATH = /usr/libexec;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_NAME = "swipterm-cli";
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -890,7 +899,10 @@
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				INSTALL_PATH = /usr/libexec;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				PRODUCT_NAME = "swipterm-cli";
 				SKIP_INSTALL = NO;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -1044,7 +1056,7 @@
 			repositoryURL = "https://github.com/swipt-automation/SwiptermKit";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.2.2026122404;
+				minimumVersion = 0.2.2026122601;
 			};
 		};
 		5D0000000000000000000A06 /* XCRemoteSwiftPackageReference "GRDB" */ = {
@@ -1061,6 +1073,14 @@
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 2.0.12;
+			};
+		};
+		5D0000000000000000000A10 /* XCRemoteSwiftPackageReference "SwipDebug" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/swipt-automation/SwipDebug";
+			requirement = {
+				branch = nightly;
+				kind = branch;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -1110,6 +1130,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5D0000000000000000000A04 /* XCRemoteSwiftPackageReference "SwiptermKit" */;
 			productName = SwiptermDarwin;
+		};
+		5D0000000000000000000A11 /* SwipDebugKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5D0000000000000000000A10 /* XCRemoteSwiftPackageReference "SwipDebug" */;
+			productName = SwipDebugKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -5,7 +5,6 @@
     struct EditableValueRow: View {
         let title: String
         let value: String
-        var isSecret = false
         var keyboard = UIKeyboardType.default
         let save: (String) -> Void
 
@@ -16,11 +15,7 @@
                 isEditing = true
             } label: {
                 LabeledContentCompat {
-                    if value.isEmpty {
-                        Text("Required")
-                    } else {
-                        Text(verbatim: isSecret ? String(repeating: "•", count: min(value.count, 3)) : value)
-                    }
+                    Text(verbatim: value)
                 } label: {
                     Text(verbatim: title)
                 }

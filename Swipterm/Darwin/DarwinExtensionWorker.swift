@@ -36,7 +36,7 @@
 
     /// Named in DarwinWorker/Info.plist.
     @objc(DarwinWorkerHostContext)
-    nonisolated final class DarwinWorkerHostContext: NSExtensionContext {
+    final nonisolated class DarwinWorkerHostContext: NSExtensionContext {
         /// Otherwise, when Swipterm changes state, its main thread waits for the main thread of each extension, which programs occupy.
         @objc(_shouldSendHostApplicationStateNotifications)
         class func shouldSendHostApplicationStateNotifications() -> Bool { false }
@@ -46,7 +46,8 @@
         fileprivate static let extensionClass: AnyClass? = NSClassFromString("NSExtension")
 
         static var isSupported: Bool {
-            extensionClass != nil
+            // The loader registers the images of a program with this function of libobjc, which iOS 15 does not export.
+            extensionClass != nil && dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_objc_map_images") != nil
         }
 
         private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "darwin-extension")
