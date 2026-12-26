@@ -81,6 +81,7 @@
                 } catch where Date() < deadline {
                     usleep(20000)
                 } catch {
+                    assertion.setActive(false)
                     throw Failure(errorDescription: "Swipterm did not respond: \(error.localizedDescription)")
                 }
             }
