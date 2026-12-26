@@ -11,7 +11,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("usage: ci version | package [ipa] [tipa] [deb] | package_debug <ipa | app> <products> | restamp_debs | metadata | next_project_version <marketing version> | publish_testflight <marketing version> <project version> [release notes]")
+		log.Fatal("usage: ci version | package [ipa] [tipa] [deb] | package_debug <ipa | app> <products> | restamp_debs | metadata | verify_nightly | next_project_version <marketing version> | publish_testflight <marketing version> <project version> [release notes]")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -29,6 +29,8 @@ func main() {
 		}
 	case "restamp_debs":
 		restampDebs()
+	case "verify_nightly":
+		verifyNightly()
 	case "metadata":
 		writeMetadata()
 	case "next_project_version":

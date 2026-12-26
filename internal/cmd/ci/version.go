@@ -47,8 +47,12 @@ func calculateVersion(ctx context.Context) {
 	}
 	version := string(marketingVersion.FindSubmatch(project)[1])
 	var stable []int
+	hasNightly := false
 	if repository != "" {
 		for _, release := range listReleases(repository) {
+			if release.TagName == "nightly" && !release.Draft {
+				hasNightly = true
+			}
 			if release.Draft || release.Prerelease || !stableTag.MatchString(release.TagName) {
 				continue
 			}
@@ -74,25 +78,18 @@ func calculateVersion(ctx context.Context) {
 		}
 	}
 	testflightVersion := fmt.Sprintf("%d.%d.100", parsedVersion[0], parsedVersion[1])
-	previous := "0"
+	buildNumber := 0
 	appChanged := true
-	if fetchNightly() {
-		output, err := exec.Command("git", "tag", "-l", "--format=%(contents:subject)", "nightly").Output()
+	released := nightlyMetadata(githubRepository())
+	if hasNightly || released.Build != "" {
+		buildNumber, err = strconv.Atoi(released.Build.String())
 		if err != nil {
 			log.Fatal(err)
 		}
-		previous = strings.TrimSpace(string(output))
-		if repository != "" {
-			released := nightlyMetadata(repository)
-			if os.Getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" && released.Version == version && released.Build.String() == previous &&
-				exec.Command("git", append([]string{"diff", "--quiet", "nightly^{commit}", "HEAD", "--"}, appPaths...)...).Run() == nil {
-				appChanged = false
-			}
+		if os.Getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" && released.Version == version &&
+			released.Commit != "" && fetchNightly(released.Commit) && sameApp(released.Commit, "HEAD") {
+			appChanged = false
 		}
-	}
-	buildNumber, err := strconv.Atoi(previous)
-	if err != nil {
-		log.Fatal(err)
 	}
 	outputs := fmt.Sprintf("app_changed=%t\nversion=%s\ntestflight_version=%s\nbuild_number=%d\n", appChanged, version, testflightVersion, buildNumber+1)
 	fmt.Print(outputs)
@@ -167,17 +164,24 @@ func listReleases(repository string) []release {
 	return releases
 }
 
-func fetchNightly() bool {
+func sameApp(from, to string) bool {
+	return exec.Command("git", append([]string{"diff", "--quiet", from, to, "--"}, appPaths...)...).Run() == nil
+}
+
+func fetchNightly(commit string) bool {
+	if exec.Command("git", "cat-file", "-e", commit+"^{commit}").Run() == nil {
+		return true
+	}
 	for {
 		var stderr bytes.Buffer
-		command := exec.Command("git", "fetch", "--depth=1", "-f", "origin", "tag", "nightly")
+		command := exec.Command("git", "fetch", "--depth=1", "origin", commit)
 		command.Stdout = os.Stdout
 		command.Stderr = io.MultiWriter(os.Stderr, &stderr)
 		err := command.Run()
 		if err == nil {
 			return true
 		}
-		if bytes.Contains(stderr.Bytes(), []byte("couldn't find remote ref")) {
+		if bytes.Contains(stderr.Bytes(), []byte("not our ref")) {
 			return false
 		}
 		if !serverGitError.Match(stderr.Bytes()) {

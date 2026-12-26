@@ -24,6 +24,7 @@ const (
 )
 
 type metadata struct {
+	Commit   string        `json:"commit,omitempty"`
 	Version  string        `json:"version"`
 	Build    json.Number   `json:"build"`
 	Packages []debMetadata `json:"packages,omitempty"`
@@ -48,6 +49,20 @@ func githubRepository() string {
 	return defaultRepository
 }
 
+func verifyNightly() {
+	content, err := os.ReadFile(metadataPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var released metadata
+	if err := json.Unmarshal(content, &released); err != nil {
+		log.Fatal(err)
+	}
+	if !sameApp(released.Commit, "nightly") || released.Build.String() != readInfoPlist()["CFBundleVersion"].(string) {
+		log.Fatal("nightly was updated during the release, run it again")
+	}
+}
+
 func writeMetadata() {
 	info := readInfoPlist()
 	packages := make([]debMetadata, 0, len(debTargets))
@@ -55,6 +70,7 @@ func writeMetadata() {
 		packages = append(packages, inspectDeb(filepath.Join("build", target.assetName)))
 	}
 	content, err := json.Marshal(metadata{
+		Commit:   os.Getenv("BUILD_COMMIT"),
 		Version:  info["CFBundleShortVersionString"].(string),
 		Build:    json.Number(info["CFBundleVersion"].(string)),
 		Packages: packages,
