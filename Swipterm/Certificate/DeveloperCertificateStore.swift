@@ -2,7 +2,6 @@
     import Foundation
     import os
     import Perception
-    import Security
     import UIKit
 
     @Perceptible
@@ -15,10 +14,7 @@
         }
 
         private nonisolated static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "certificate")
-        private nonisolated(unsafe) static let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: "io.nekohasekai.swipterm.developer-certificate",
-        ]
+        private nonisolated static let preferenceKey = "developerCertificate"
         private static let callbackScheme = "swipterm"
         private static let callbackHost = "certificate"
         private static let sideStoreURL: URL = {
@@ -73,15 +69,12 @@
                 password: password,
                 teamIdentifier: AppSigning.teamIdentifier
             )
-            try Self.save(certificate)
+            try AppDatabase.preferences.update(certificate, for: Self.preferenceKey)
             self.certificate = certificate
         }
 
         func delete() throws {
-            let status = SecItemDelete(Self.query as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else {
-                throw DeveloperCertificate.Failure.security(status)
-            }
+            try AppDatabase.preferences.update(nil, for: Self.preferenceKey)
             certificate = nil
         }
 
@@ -96,35 +89,11 @@
         }
 
         nonisolated static func load() -> DeveloperCertificate? {
-            var query = query
-            query[kSecReturnData] = true
-            var item: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &item)
-            guard status == errSecSuccess else {
-                if status != errSecItemNotFound {
-                    logger.error("Couldn’t read the developer certificate: \(status)")
-                }
-                return nil
-            }
             do {
-                return try PropertyListDecoder().decode(DeveloperCertificate.self, from: item as! Data)
+                return try AppDatabase.preferences.read(DeveloperCertificate.self, for: preferenceKey)
             } catch {
-                logger.error("Couldn’t decode the developer certificate: \(error, privacy: .public)")
+                logger.error("Couldn’t read the developer certificate: \(error, privacy: .public)")
                 return nil
-            }
-        }
-
-        private static func save(_ certificate: DeveloperCertificate) throws {
-            let attributes: [CFString: Any] = try [
-                kSecValueData: PropertyListEncoder().encode(certificate),
-                kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            ]
-            var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-            if status == errSecItemNotFound {
-                status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
-            }
-            guard status == errSecSuccess else {
-                throw DeveloperCertificate.Failure.security(status)
             }
         }
     }

@@ -2,12 +2,14 @@ import Foundation
 import GRDB
 import os
 
-enum AppDatabase {
-    nonisolated static let logger = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "storage")
+nonisolated enum AppDatabase {
+    static let logger = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "storage")
+    static let queue = open()
+    static let preferences = PreferenceStore(database: queue)
 
     private static let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Swipterm.sqlite")
 
-    static func open() -> DatabaseQueue {
+    private static func open() -> DatabaseQueue {
         do {
             do {
                 return try load()

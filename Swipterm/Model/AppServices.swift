@@ -20,8 +20,8 @@ final class AppServices {
     #endif
 
     init() {
-        let database = AppDatabase.open()
-        let preferences = PreferenceStore(database: database)
+        let database = AppDatabase.queue
+        let preferences = AppDatabase.preferences
         settings = AppSettings(store: preferences)
         location = HostLocation(settings: settings)
         fonts = ImportedFontStore(settings: settings)
