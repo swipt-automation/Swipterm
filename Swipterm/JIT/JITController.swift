@@ -295,10 +295,10 @@
                     try await LinuxRuntime.prepareJIT { memory in
                         guard !Self.isDebugged else { return }
                         do {
-                            try await SwipDebug.enableJIT(in: memory)
+                            try await Self.enableJIT(in: memory)
                         } catch SwipDebugError.notAuthorized where requestingAuthorization {
                             try await self.requestAuthorization()
-                            try await SwipDebug.enableJIT(in: memory)
+                            try await Self.enableJIT(in: memory)
                         }
                     }
                     isPrepared = true
@@ -338,6 +338,21 @@
                 setExtensionJIT(false)
                 throw error
             }
+        }
+
+        private nonisolated static func enableJIT(in memory: [Range<UInt64>]) async throws {
+            let regions = memory.filter { $0.lowerBound < $0.upperBound }
+            guard !regions.isEmpty else {
+                try await SwipDebug.enableJIT()
+                return
+            }
+            var lines = ["send_command(`vAttach;${get_pid().toString(16)}`);"]
+            for region in regions {
+                lines.append("prepare_memory_region(\(region.lowerBound)n, \(region.upperBound - region.lowerBound)n);")
+            }
+            lines.append("send_command(\"D\");")
+            let session = try await SwipDebug.enableJIT(script: lines.joined(separator: "\n"))
+            try await session.wait()
         }
 
         private nonisolated static var isDebugged: Bool {

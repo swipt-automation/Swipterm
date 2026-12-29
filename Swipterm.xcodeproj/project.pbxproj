@@ -1093,7 +1093,7 @@
 			repositoryURL = "https://github.com/swipt-automation/SwipDebug";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.1.2;
+				minimumVersion = 0.1.6;
 			};
 		};
 		5D0000000000000000000A12 /* XCRemoteSwiftPackageReference "swift-srp" */ = {
