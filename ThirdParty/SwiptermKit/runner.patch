@@ -1,0 +1,293 @@
+diff --git a/Darwin/runner/loader/image.h b/Darwin/runner/loader/image.h
+index c69ffe4..ed547d0 100644
+--- a/Darwin/runner/loader/image.h
++++ b/Darwin/runner/loader/image.h
+@@ -47,6 +47,9 @@ struct darwin_image {
+     size_t der_entitlements_size;
+     char *identifier;
+     char *team_identifier;
++    // Kept like the identifiers for when the file is no longer mapped.
++    uint8_t cdhash[20];
++    bool has_cdhash;
+     struct section_64 *sections;
+     uint32_t section_count;
+     uint64_t vm_base;
+diff --git a/Darwin/runner/loader/signature.c b/Darwin/runner/loader/signature.c
+index c9c8c62..31aff1f 100644
+--- a/Darwin/runner/loader/signature.c
++++ b/Darwin/runner/loader/signature.c
+@@ -2,6 +2,7 @@
+ 
+ #include "shared/plist.h"
+ 
++#include <CommonCrypto/CommonDigest.h>
+ #include <fcntl.h>
+ #include <libkern/OSByteOrder.h>
+ #include <stdlib.h>
+@@ -83,6 +84,28 @@ const uint8_t *darwin_signature_blob(const darwin_image *image, uint32_t slot, u
+     return nullptr;
+ }
+ 
++bool darwin_signature_cdhash(const darwin_image *image, uint8_t *hash) {
++    // The kernel prefers the strongest directory: SHA-256 (type 2) over SHA-1 (type 1).
++    enum : uint32_t { CD_HASH_TYPE = 37, CD_SHA256 = 2, ALTERNATE_DIRECTORIES = 0x1000 };
++    if (image != nullptr && image->has_cdhash) {
++        memcpy(hash, image->cdhash, sizeof(image->cdhash));
++        return true;
++    }
++    static const uint32_t slots[] = {DARWIN_CSSLOT_CODEDIRECTORY, ALTERNATE_DIRECTORIES, ALTERNATE_DIRECTORIES + 1,
++                                     ALTERNATE_DIRECTORIES + 2};
++    for (size_t i = 0; i < sizeof(slots) / sizeof(*slots); ++i) {
++        size_t size;
++        const uint8_t *directory = darwin_signature_blob(image, slots[i], DARWIN_CSMAGIC_CODEDIRECTORY, &size);
++        if (directory != nullptr && size > CD_HASH_TYPE && directory[CD_HASH_TYPE] == CD_SHA256) {
++            uint8_t digest[CC_SHA256_DIGEST_LENGTH];
++            CC_SHA256(directory, (CC_LONG)size, digest);
++            memcpy(hash, digest, 20);
++            return true;
++        }
++    }
++    return false;
++}
++
+ static const char *directory_string(const darwin_image *image, uint32_t version, size_t field) {
+     size_t size;
+     const uint8_t *directory =
+@@ -140,6 +163,9 @@ void darwin_signature_detach(darwin_image *image) {
+     if (image->team_identifier == nullptr) {
+         image->team_identifier = copy_string(darwin_signature_team_identifier(image));
+     }
++    if (!image->has_cdhash) {
++        image->has_cdhash = darwin_signature_cdhash(image, image->cdhash);
++    }
+ }
+ 
+ static bool read_exactly(int fd, void *buffer, size_t size, off_t offset) {
+diff --git a/Darwin/runner/loader/signature.h b/Darwin/runner/loader/signature.h
+index 081351a..ad7376f 100644
+--- a/Darwin/runner/loader/signature.h
++++ b/Darwin/runner/loader/signature.h
+@@ -8,6 +8,8 @@ const uint8_t *darwin_signature_blob(const darwin_image *image, uint32_t slot, u
+ // The identifiers in the signature, or null.
+ const char *darwin_signature_identifier(const darwin_image *image);
+ const char *darwin_signature_team_identifier(const darwin_image *image);
++// The hash that identifies the signed code, as csops reports it. Writes 20 bytes.
++bool darwin_signature_cdhash(const darwin_image *image, uint8_t *hash);
+ void darwin_signature_detach(darwin_image *image);
+ // Reads what the signature at `offset` says about JIT.
+ void darwin_signature_read_jit(int fd, off_t offset, size_t size, darwin_jit_traits *jit);
+diff --git a/Darwin/runner/process/entitlements.h b/Darwin/runner/process/entitlements.h
+index 7162469..f21ef1d 100644
+--- a/Darwin/runner/process/entitlements.h
++++ b/Darwin/runner/process/entitlements.h
+@@ -9,3 +9,4 @@ xpc_object_t darwin_entitlements(pid_t pid) XPC_RETURNS_RETAINED;
+ // These answer csops.
+ int darwin_entitlements_blob(pid_t pid, bool der, void *buffer, size_t size);
+ int darwin_identifier_blob(pid_t pid, bool team, void *buffer, size_t size);
++int darwin_cdhash(pid_t pid, void *buffer, size_t size);
+diff --git a/Darwin/runner/process/entitlements.m b/Darwin/runner/process/entitlements.m
+index a129c91..90dd144 100644
+--- a/Darwin/runner/process/entitlements.m
++++ b/Darwin/runner/process/entitlements.m
+@@ -183,6 +183,20 @@ int darwin_identifier_blob(pid_t pid, bool team, void *buffer, size_t size) {
+     return error ? shim_fail(error) : 0;
+ }
+ 
++int darwin_cdhash(pid_t pid, void *buffer, size_t size) {
++    if (size < 20) {
++        return shim_fail(ERANGE);
++    }
++    if (!buffer) {
++        return shim_fail(EFAULT);
++    }
++    __block bool hashed = false;
++    bool found = with_program(pid, ^(const darwin_image *image) {
++        hashed = darwin_signature_cdhash(image, buffer);
++    });
++    return hashed ? 0 : shim_fail(found ? ENOENT : ESRCH);
++}
++
+ // MARK: - libxpc
+ 
+ static pid_t token_pid(const audit_token_t *token) {
+diff --git a/Darwin/runner/process/libproc.c b/Darwin/runner/process/libproc.c
+index b9b3d26..66f8a91 100644
+--- a/Darwin/runner/process/libproc.c
++++ b/Darwin/runner/process/libproc.c
+@@ -4,6 +4,7 @@
+ #include "runner/filesystem/resolve.h"
+ #include "runner/process/credentials.h"
+ #include "runner/runtime.h"
++#include "runner/services/xpc_connection.h"
+ #include "runner/shim.h"
+ #include "runner/system/ports.h"
+ #include "shared/proc_info.h"
+@@ -21,7 +22,6 @@
+ #include <unistd.h>
+ 
+ extern int __proc_info(int call, int pid, int flavor, uint64_t argument, void *buffer, int size);
+-extern int proc_pidpath_audittoken(audit_token_t *token, void *buffer, uint32_t size);
+ 
+ // iOS exports the proc_info entry points without the macOS libproc headers.
+ enum {
+@@ -532,16 +532,22 @@ int shim_proc_pidfileportinfo(int pid, uint32_t fileport, int flavor, void *buff
+ }
+ DARWIN_SHIM(proc_pidfileportinfo)
+ 
+-int shim_proc_pidpath_audittoken(audit_token_t *token, void *buffer, uint32_t size) {
++pid_t darwin_token_member(const audit_token_t *token) {
+     pid_t pid = (pid_t)token->val[5];
+-    if (!darwin_member(darwin_runtime.registry, pid)) {
+-        errno = ESRCH;
+-        return 0;
++    if (darwin_member(darwin_runtime.registry, pid)) {
++        return pid;
+     }
+-    char path[4 * MAXPATHLEN];
+-    if (proc_pidpath_audittoken(token, path, sizeof(path)) <= 0) {
++    darwin_conn_identity remote = darwin_conn_identify_host(pid);
++    return remote.serial && darwin_member(darwin_runtime.registry, remote.pid) ? remote.pid : 0;
++}
++
++int shim_proc_pidpath_audittoken(audit_token_t *token, void *buffer, uint32_t size) {
++    pid_t pid = darwin_token_member(token);
++    if (!pid) {
++        errno = ESRCH;
+         return 0;
+     }
++    // The token names the process as the container knows it, so the kernel can't be asked about the token itself.
+     return shim_proc_pidpath(pid, buffer, size);
+ }
+ DARWIN_SHIM(proc_pidpath_audittoken)
+diff --git a/Darwin/runner/process/procinfo.h b/Darwin/runner/process/procinfo.h
+index 607f6db..cefd757 100644
+--- a/Darwin/runner/process/procinfo.h
++++ b/Darwin/runner/process/procinfo.h
+@@ -3,8 +3,13 @@
+ #include "shared/proc_info.h"
+ #include "shared/program.h"
+ 
++#include <mach/message.h>
++
+ pid_t darwin_visible_parent(pid_t pid);
+ const char *darwin_proc_name(const char *path);
++// The guest pid of the process an audit token names, or 0. Tokens made by host frameworks, such as the one
++// NSXPCConnection reports, carry the host pid.
++pid_t darwin_token_member(const audit_token_t *token);
+ #ifdef DARWIN_WORKER
+ #include "darwin_broker.h"
+ 
+diff --git a/Darwin/runner/process/task.c b/Darwin/runner/process/task.c
+index 642bcbe..107be6a 100644
+--- a/Darwin/runner/process/task.c
++++ b/Darwin/runner/process/task.c
+@@ -253,6 +253,7 @@ DARWIN_SHIM(kpersona_pidinfo)
+ 
+ enum {
+     CS_OPS_STATUS = 0,
++    CS_OPS_CDHASH = 5,
+     CS_OPS_ENTITLEMENTS_BLOB = 7,
+     CS_OPS_IDENTITY = 11,
+     CS_OPS_TEAMID = 14,
+@@ -284,6 +285,9 @@ static int guest_csops_result(pid_t pid, unsigned int operation, void *buffer, i
+ // Answers what the kernel would tell of the runner instead of the program.
+ static bool program_query(pid_t pid, unsigned int operation, void *buffer, size_t size, int *result) {
+     switch (operation) {
++    case CS_OPS_CDHASH:
++        *result = darwin_cdhash(pid, buffer, size);
++        return true;
+     case CS_OPS_ENTITLEMENTS_BLOB:
+     case CS_OPS_DER_ENTITLEMENTS_BLOB:
+         *result = darwin_entitlements_blob(pid, operation == CS_OPS_DER_ENTITLEMENTS_BLOB, buffer, size);
+@@ -362,14 +366,18 @@ kern_return_t shim_pid_for_task(mach_port_name_t task, pid_t *pid) {
+ DARWIN_SHIM(pid_for_task)
+ 
+ static int shim_csops_audittoken(pid_t pid, unsigned int operation, void *buffer, size_t size, audit_token_t *token) {
+-    if (!self_or_member(pid) || !token || (pid != 0 && token->val[5] != (unsigned)pid)) {
++    pid_t guest = token ? darwin_token_member(token) : 0;
++    if (!token || (pid != 0 && (token->val[5] != (unsigned)pid || !guest))) {
+         return shim_fail(ESRCH);
+     }
++    pid = pid == 0 ? 0 : guest;
+     int result;
+     if (program_query(pid, operation, buffer, size, &result)) {
+         return result;
+     }
+-    result = csops_audittoken(pid, operation, buffer, size, token);
++    // The token names the process as the container knows it, which the kernel rejects as a different one. The pid was
++    // checked against the token above, so ask about the process by its host pid alone.
++    result = csops(pid, operation, buffer, size);
+     return guest_csops_result(pid, operation, buffer, result);
+ }
+ DARWIN_SHIM(csops_audittoken)
+diff --git a/Darwin/worker/signals.c b/Darwin/worker/signals.c
+index 0994d21..e243be9 100644
+--- a/Darwin/worker/signals.c
++++ b/Darwin/worker/signals.c
+@@ -2,6 +2,7 @@
+ 
+ #include "broker/message.h"
+ #include "broker/protocol.h"
++#include "runner/loader/image.h"
+ #include "runner/loader/missing.h"
+ #include "runner/process/process.h"
+ #include "runner/runtime.h"
+@@ -11,10 +12,12 @@
+ #include "worker/shim.h"
+ #include "worker/process.h"
+ 
++#include <dlfcn.h>
+ #include <errno.h>
+ #include <mach/arm/thread_status.h>
+ #include <mach/semaphore.h>
+ #include <mach/task.h>
++#include <mach/vm_map.h>
+ #include <os/lock.h>
+ #include <sched.h>
+ #include <setjmp.h>
+@@ -501,6 +504,36 @@ static void restore_context(ucontext_t *context) {
+     thread->mask = frame->context.uc_sigmask;
+ }
+ 
++// Whether `pc` starts a leaf like mach_o::UnsafeHeader::hasMachOMagic: a 32-bit load from x0 and soon a plain `ret`.
++// The registers and the distance differ between releases of dyld.
++static bool is_header_check(const uint32_t *pc) {
++    if ((pc[0] & 0xffffffe0) != 0xb9400000) {
++        return false;
++    }
++    for (int i = 1; i < 12; ++i) {
++        if (pc[i] == 0xd65f03c0) {
++            return true;
++        }
++    }
++    return false;
++}
++
++// libsystem_trace collects the state of every os_state handler, and asks dyld for the UUID of the image of each. dyld
++// knows no guest image, so for a handler of the guest the header is null, which _dyld_get_image_uuid reads. Answer
++// that the header isn't a Mach-O, which makes libsystem_trace skip the handler.
++static bool recover_null_header(const siginfo_t *info, ucontext_t *context) {
++    _STRUCT_ARM_THREAD_STATE64 *state = &context->uc_mcontext->__ss;
++    const uint32_t *pc = (const uint32_t *)arm_thread_state64_get_pc(*state);
++    Dl_info image = {};
++    if (info->si_addr || state->__x[0] || !dladdr(pc, &image) || strcmp(image.dli_fname, "/usr/lib/dyld") != 0 ||
++        !is_header_check(pc)) {
++        return false;
++    }
++    state->__x[0] = 0;
++    arm_thread_state64_set_pc_fptr(*state, (void *)arm_thread_state64_get_lr(*state));
++    return true;
++}
++
+ static bool handle_fault(int number, const siginfo_t *info, ucontext_t *context) {
+     if (number == SIGILL) {
+         return darwin_instruction_emulate(context);
+@@ -508,7 +541,7 @@ static bool handle_fault(int number, const siginfo_t *info, ucontext_t *context)
+     if (number != SIGSEGV && number != SIGBUS) {
+         return false;
+     }
+-    if (jit_handle_fault((uintptr_t)info->si_addr, context)) {
++    if (jit_handle_fault((uintptr_t)info->si_addr, context) || recover_null_header(info, context)) {
+         return true;
+     }
+     darwin_missing_symbol_check((uintptr_t)arm_thread_state64_get_pc(context->uc_mcontext->__ss));
