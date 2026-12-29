@@ -39,6 +39,13 @@ struct SettingsView: View {
                             ContainerCreationLabel(creation: creation)
                         }
                     }
+                    #if (DEBUG || SIDELOAD) && !targetEnvironment(simulator)
+                        Section("Developer") {
+                            NavigationLink("This Device") {
+                                DevicePairingView()
+                            }
+                        }
+                    #endif
                     Section("Statistics") {
                         NavigationLink("Power Usage") {
                             PowerUsageView()

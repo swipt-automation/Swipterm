@@ -2,3 +2,5 @@
 /screenshots/
 xcuserdata/
 .DS_Store
+/ThirdParty/idevice/libidevice_ffi.a
+/ThirdParty/idevice/idevice.h

@@ -814,7 +814,12 @@
 					"@executable_path/Frameworks",
 				);
 				PBXCP_EXCLUDE_SUBPATHS = "$(SWIPTERM_LOOSE_DARWIN_SYSTEM_$(SWIPTERM_JAILBREAK_CONDITION))";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/ThirdParty/idevice/libidevice_ffi.a",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.nekohasekai.swipterm;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ThirdParty/idevice";
 				PRODUCT_NAME = Swipterm;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -867,7 +872,12 @@
 					"@executable_path/Frameworks",
 				);
 				PBXCP_EXCLUDE_SUBPATHS = "$(SWIPTERM_LOOSE_DARWIN_SYSTEM_$(SWIPTERM_JAILBREAK_CONDITION))";
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/ThirdParty/idevice/libidevice_ffi.a",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.nekohasekai.swipterm;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ThirdParty/idevice";
 				PRODUCT_NAME = Swipterm;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
