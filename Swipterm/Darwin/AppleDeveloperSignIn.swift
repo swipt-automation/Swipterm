@@ -52,8 +52,8 @@
             return result
         }
 
-        func appleServiceFailure(_ operation: String) -> HostCommands.Failure {
-            HostCommands.Failure(message: ([operation] + appleServiceDiagnostics.map(\.message)).joined(separator: "\n"))
+        func appleServiceFailure(_ operation: String) -> DarwinError {
+            DarwinError(.appleAuthFailed, ([operation] + appleServiceDiagnostics.map(\.message)).joined(separator: "\n"), underlying: self)
         }
     }
 
@@ -128,7 +128,7 @@
                 throw (error as NSError).appleServiceFailure(operation)
             }
             guard let http = response as? HTTPURLResponse else {
-                throw HostCommands.Failure(message: "\(operation): Expected HTTP, received \(type(of: response))")
+                throw DarwinError(.appleAuthFailed, "\(operation): Expected HTTP, received \(type(of: response))")
             }
             self.http = http
             let accepted = (200 ..< 300).contains(http.statusCode) || http.statusCode == additionalStatus
@@ -161,11 +161,11 @@
             !errors.isEmpty && errors.allSatisfy { $0.code == String(Self.invalidSecurityCodeError) }
         }
 
-        func failure(_ detail: String? = nil) -> HostCommands.Failure {
+        func failure(_ detail: String? = nil) -> DarwinError {
             var message = "\(operation) (\(http.responseSummary))"
             for error in errors where !error.message.isEmpty { message += "\n\(error.message)" }
             if let detail { message += "\n\(detail)" }
-            return HostCommands.Failure(message: message)
+            return DarwinError(.appleAuthFailed, message)
         }
 
         func decode<Value: Decodable>(_ type: Value.Type) throws -> Value {
@@ -287,7 +287,7 @@
                     }
                 }
                 guard status == kCCSuccess else {
-                    throw HostCommands.Failure(message: "Apple Developer sign-in: CCKeyDerivationPBKDF returned \(status)")
+                    throw DarwinError(.appleAuthFailed, "Apple Developer sign-in: CCKeyDerivationPBKDF returned \(status)")
                 }
                 return key
             }

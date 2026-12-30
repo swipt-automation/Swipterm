@@ -18,7 +18,7 @@
             return try output.split(separator: "\n").map { line in
                 let columns = line.split(separator: "\t").map(String.init)
                 guard columns.count >= 4 else {
-                    throw HostCommands.Failure(message: "/usr/libexec/tool-select: expected at least 4 tab-separated fields, got \(columns.count)\n\(line)")
+                    throw DarwinError(.toolUnavailable, "/usr/libexec/tool-select: expected at least 4 tab-separated fields, got \(columns.count)\n\(line)")
                 }
                 return ToolGroup(
                     name: columns[0], formula: columns[1], selection: columns[2],
@@ -45,7 +45,7 @@
 
         func select(_ provider: String, for group: ToolGroup) async throws {
             guard provider == "auto" || group.providers.contains(provider) else {
-                throw HostCommands.Failure(message: "\(provider) is not installed for \(group.name)")
+                throw DarwinError(.toolNotInstalled, "\(provider) is not installed for \(group.name)")
             }
             try await fileSystem.createDirectory("/var/select", withIntermediateDirectories: true)
             try await fileSystem.writeFile("/var/select/\(group.name)", contents: Data((provider == "auto" ? "" : provider).utf8))

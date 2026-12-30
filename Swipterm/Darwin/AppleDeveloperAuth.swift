@@ -95,7 +95,7 @@
                 }
             } catch {
                 guard let restoreFailure, !(error is CancellationError), !(error is SignInRequired) else { throw error }
-                throw HostCommands.Failure(message: "\(restoreFailure)\n\(error.diagnosticMessage)")
+                throw DarwinError(.appleAuthFailed, "\(restoreFailure)\n\(error.diagnosticMessage)", underlying: error)
             }
             var request = URLRequest(url: archive)
             request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: cookies.cookies(for: archive) ?? [])
@@ -106,7 +106,7 @@
             var components = URLComponents(url: downloadURL, resolvingAgainstBaseURL: false)!
             components.queryItems = [URLQueryItem(name: "path", value: archive.path)]
             guard let host = archive.host else {
-                throw HostCommands.Failure(message: "Xcode download URL has no host")
+                throw DarwinError(.appleAuthFailed, "Xcode download URL has no host")
             }
             let redirect = ArchiveRedirect(host: host)
             let response = try await AppleServiceResponse(
@@ -143,12 +143,12 @@
                 throw (error as NSError).appleServiceFailure("Decoding the saved Xcode download session")
             }
             guard let entries = plist as? [[String: Any]], !entries.isEmpty else {
-                throw HostCommands.Failure(message: "Invalid saved Xcode download session: expected a nonempty array of cookie dictionaries")
+                throw DarwinError(.appleAuthFailed, "Invalid saved Xcode download session: expected a nonempty array of cookie dictionaries")
             }
             let cookies = try entries.enumerated().map { index, properties in
                 let attributes = Dictionary(uniqueKeysWithValues: properties.map { (HTTPCookiePropertyKey($0), $1) })
                 guard let cookie = HTTPCookie(properties: attributes) else {
-                    throw HostCommands.Failure(message: "Invalid cookie at index \(index) in the saved Xcode download session")
+                    throw DarwinError(.appleAuthFailed, "Invalid cookie at index \(index) in the saved Xcode download session")
                 }
                 return cookie
             }
@@ -163,7 +163,7 @@
                 throw response.failure("Invalid Base64 in fsaChallenge.challenge")
             }
             guard let anchor = try HostModalPresenter.topViewController().viewIfLoaded?.window else {
-                throw HostCommands.Failure(message: "Apple Developer passkey authorization: no active window")
+                throw DarwinError(.appleAuthFailed, "Apple Developer passkey authorization: no active window")
             }
             let assertion = try await PasskeyAuthorization(anchor: anchor).assertion(
                 challenge: bytes,

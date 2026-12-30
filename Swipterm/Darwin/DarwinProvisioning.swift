@@ -138,7 +138,7 @@
             var packages: [String] = []
             for group in groups where ["perl", "ruby", "file"].contains(group.name) && group.active == nil {
                 guard group.selection == "auto" else {
-                    throw HostCommands.Failure(message: "\(group.selection) is unavailable. Run 'swipterm select \(group.name) auto'.")
+                    throw DarwinError(.toolUnavailable, "\(group.selection) is unavailable. Run 'swipterm select \(group.name) auto'.")
                 }
                 packages.append(group.formula)
             }

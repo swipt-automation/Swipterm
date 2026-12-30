@@ -177,7 +177,7 @@
                         }
                     } catch {
                         guard !(error is CancellationError), error.diagnosticMessage != tokenError.diagnosticMessage else { throw error }
-                        throw HostCommands.Failure(message: "\(tokenError.diagnosticMessage)\n\(error.diagnosticMessage)")
+                        throw DarwinError(.appleAuthFailed, "\(tokenError.diagnosticMessage)\n\(error.diagnosticMessage)", underlying: error)
                     }
                     throw tokenError
                 }
@@ -272,7 +272,7 @@
 
                 if step.status.hsc == 409, !step.status.isServiceFailure {
                     guard let material = step.material else {
-                        throw HostCommands.Failure(message: step.status.failureMessage(stage: "Apple Account 2FA challenge incomplete"))
+                        throw DarwinError(.appleAuthFailed, step.status.failureMessage(stage: "Apple Account 2FA challenge incomplete"))
                     }
                     clock.observe(step.status.httpResponse)
                     return .twoFactorRequired(material, authMethod: step.status.au)
@@ -283,7 +283,7 @@
                     return .authenticated(material, directToken: step.directXcodeToken)
                 }
 
-                throw HostCommands.Failure(message: step.status.failureMessage(stage: "Apple Account SRP sign-in failed"))
+                throw DarwinError(.appleAuthFailed, step.status.failureMessage(stage: "Apple Account SRP sign-in failed"))
             }
         }
 
@@ -315,7 +315,7 @@
             var createError: Unmanaged<CFError>?
             guard let authData = api.create(0, options as CFDictionary, &createError) else {
                 let status = GSAStatus(error: createError?.takeRetainedValue())
-                throw HostCommands.Failure(message: status.failureMessage(stage: "AppleIDAuthSupportCreate failed"))
+                throw DarwinError(.appleAuthFailed, status.failureMessage(stage: "AppleIDAuthSupportCreate failed"))
             }
             defer { Unmanaged<AnyObject>.fromOpaque(authData).release() }
 
@@ -364,10 +364,10 @@
             fallbackUsername: String,
             authURL: URL
         ) throws -> MasterTokenMaterial {
-            guard let spd else { throw HostCommands.Failure(message: "AppleIDAuthSupport returned no server-provided data") }
+            guard let spd else { throw DarwinError(.appleAuthFailed, "AppleIDAuthSupport returned no server-provided data") }
             func required<Value: Collection>(_ key: String) throws -> Value {
                 guard let value = spd[key] as? Value, !value.isEmpty else {
-                    throw HostCommands.Failure(message: "Missing or invalid AppleIDAuthSupport field: \(key)")
+                    throw DarwinError(.appleAuthFailed, "Missing or invalid AppleIDAuthSupport field: \(key)")
                 }
                 return value
             }
@@ -411,7 +411,7 @@
                     continue
                 }
                 if step.status.isServiceFailure {
-                    throw HostCommands.Failure(message: step.status.failureMessage(stage: "Xcode token request failed"))
+                    throw DarwinError(.appleAuthFailed, step.status.failureMessage(stage: "Xcode token request failed"))
                 }
                 if try await retryAuthentication(
                     step.status,
@@ -546,12 +546,12 @@
         private static func decryptAppTokens(_ encrypted: Data, sessionKey: Data) throws -> Data {
             // AppleIDAuthSupport`_AppleIDAuthSupportCreateDecryptedData: "XYZ" (3B AAD) + 16B IV + ciphertext + 16B GCM tag.
             guard encrypted.count >= 3 + 16 + 16 else {
-                throw HostCommands.Failure(message: "Encrypted app token payload is too short (\(encrypted.count) bytes)")
+                throw DarwinError(.appleAuthFailed, "Encrypted app token payload is too short (\(encrypted.count) bytes)")
             }
             let start = encrypted.startIndex
             let aad = encrypted[start ..< start + 3]
             guard aad == Data("XYZ".utf8) else {
-                throw HostCommands.Failure(message: "Unexpected encrypted app token header")
+                throw DarwinError(.appleAuthFailed, "Unexpected encrypted app token header")
             }
             let iv = encrypted[start + 3 ..< start + 19]
             let ciphertext = encrypted[start + 19 ..< encrypted.endIndex - 16]
@@ -592,7 +592,7 @@
             guard let action else { return false }
             guard attempt < (virtualMacSRP ? 6 : 4) else {
                 if action == .reprovision, let advice = anisette.rejectionAdvice {
-                    throw HostCommands.Failure(message: "\(advice)\n\(status.failureMessage(stage: "Anisette provisioning"))")
+                    throw DarwinError(.anisetteFailed, "\(advice)\n\(status.failureMessage(stage: "Anisette provisioning"))")
                 }
                 return false
             }
@@ -604,12 +604,12 @@
                     try await anisette.reprovision()
                 case .sync:
                     guard let simData = status.anisetteSyncData else {
-                        throw HostCommands.Failure(message: "Missing or invalid X-Apple-I-MD-DATA")
+                        throw DarwinError(.anisetteFailed, "Missing or invalid X-Apple-I-MD-DATA")
                     }
                     try await anisette.sync(simData: simData)
                 case .switchURL:
                     guard let switchData = status.urlSwitchData, !switchData.isEmpty else {
-                        throw HostCommands.Failure(message: "Missing X-Apple-I-Data")
+                        throw DarwinError(.appleAuthFailed, "Missing X-Apple-I-Data")
                     }
                     if let directURL = validatedHTTPSURL(from: switchData) {
                         authURL = directURL
@@ -624,7 +624,7 @@
                 return true
             } catch {
                 guard !(error is CancellationError) else { throw error }
-                throw HostCommands.Failure(message: "\(status.failureMessage(stage: "Apple Account authentication"))\n\(error.diagnosticMessage)")
+                throw DarwinError(.appleAuthFailed, "\(status.failureMessage(stage: "Apple Account authentication"))\n\(error.diagnosticMessage)", underlying: error)
             }
         }
 
@@ -676,7 +676,7 @@
                         )
                     } catch {
                         guard let deviceFailure, !(error is CancellationError) else { throw error }
-                        throw HostCommands.Failure(message: "\(deviceFailure.message)\n\(error.diagnosticMessage)")
+                        throw DarwinError(.appleAuthFailed, "\(deviceFailure.message)\n\(error.diagnosticMessage)", underlying: error)
                     }
                 case .resend:
                     do {
@@ -926,7 +926,7 @@
             let status = GSAStatus(dictionary: plist, response: response)
             guard response.succeeded, !status.failed else {
                 let message = status.failureMessage(stage: operation)
-                if status.isServiceFailure { throw HostCommands.Failure(message: message) }
+                if status.isServiceFailure { throw DarwinError(.appleAuthFailed, message) }
                 throw VerificationFailure(
                     message: message,
                     incorrectCode: status.ec == AppleServiceResponse.invalidSecurityCodeError || response.incorrectVerificationCode
@@ -1114,7 +1114,7 @@
             throw (error as NSError).appleServiceFailure("Decoding the GrandSlam property list")
         }
         guard let plist = value as? [String: Any] else {
-            throw HostCommands.Failure(message: "Expected a property list dictionary")
+            throw DarwinError(.appleAuthFailed, "Expected a property list dictionary")
         }
         return plist
     }
@@ -1353,7 +1353,7 @@
                         url: url, data: data, clientInfo: clientInfo, proxiedClientInfo: nil, companionClientInfo: nil,
                         teamID: nil, clientID: nil, additionalHeaders: headers
                     ) else {
-                        throw HostCommands.Failure(message: "AppleIDAuthSupport could not create the SRP request")
+                        throw DarwinError(.appleAuthFailed, "AppleIDAuthSupport could not create the SRP request")
                     }
                     let task = request.task
                     let completion = request.sema
@@ -1386,11 +1386,11 @@
         static let shared = Result<AppleIDAuthSupportAPI, any Error> {
             let path = "/System/Library/PrivateFrameworks/AppleIDAuthSupport.framework/AppleIDAuthSupport"
             guard let handle = dlopen(path, RTLD_NOW) else {
-                throw HostCommands.Failure(message: dlerror().map { String(cString: $0) } ?? "dlopen failed for \(path)")
+                throw DarwinError(.appleAuthFailed, dlerror().map { String(cString: $0) } ?? "dlopen failed for \(path)")
             }
             func symbol<T>(_ name: String, as _: T.Type) throws -> T {
                 guard let pointer = dlsym(handle, name) else {
-                    throw HostCommands.Failure(message: dlerror().map { String(cString: $0) } ?? "Missing AppleIDAuthSupport symbol: \(name)")
+                    throw DarwinError(.appleAuthFailed, dlerror().map { String(cString: $0) } ?? "Missing AppleIDAuthSupport symbol: \(name)")
                 }
                 return unsafeBitCast(pointer, to: T.self)
             }
@@ -1467,15 +1467,15 @@
         func fetchIdentity() async throws -> AnisetteIdentity {
             var headers = try await runtime.virtualMacHeaders(of: user)
             guard let deviceID = headers.removeValue(forKey: "X-Mme-Device-Id"), !deviceID.isEmpty else {
-                throw HostCommands.Failure(message: "Anisette data is missing X-Mme-Device-Id")
+                throw DarwinError(.anisetteFailed, "Anisette data is missing X-Mme-Device-Id")
             }
             guard let clientInfo = headers.removeValue(forKey: "X-MMe-Client-Info"), !clientInfo.isEmpty else {
-                throw HostCommands.Failure(message: "Anisette data is missing X-MMe-Client-Info")
+                throw DarwinError(.anisetteFailed, "Anisette data is missing X-MMe-Client-Info")
             }
             guard clientInfo.contains("<Mac OS X;"), clientInfo.contains("com.apple.akd/1.0"),
                   !clientInfo.localizedCaseInsensitiveContains("Xcode")
             else {
-                throw HostCommands.Failure(message: "Invalid virtual Mac X-MMe-Client-Info")
+                throw DarwinError(.anisetteFailed, "Invalid virtual Mac X-MMe-Client-Info")
             }
             let userAgent = headers.removeValue(forKey: "User-Agent")?.trimmingCharacters(in: .whitespacesAndNewlines)
             return AnisetteIdentity(
@@ -1504,10 +1504,10 @@
         private static let controllerClass = Result<NSObject.Type, any Error> {
             let path = "/System/Library/PrivateFrameworks/AuthKit.framework/AuthKit"
             guard dlopen(path, RTLD_NOW) != nil else {
-                throw HostCommands.Failure(message: dlerror().map { String(cString: $0) } ?? "dlopen failed for \(path)")
+                throw DarwinError(.anisetteFailed, dlerror().map { String(cString: $0) } ?? "dlopen failed for \(path)")
             }
             guard let controllerClass = NSClassFromString("AKAnisetteProvisioningController") as? NSObject.Type else {
-                throw HostCommands.Failure(message: "AuthKit is missing AKAnisetteProvisioningController")
+                throw DarwinError(.anisetteFailed, "AuthKit is missing AKAnisetteProvisioningController")
             }
             return controllerClass
         }
@@ -1577,7 +1577,7 @@
                         return
                     }
                     guard let dataObject else {
-                        continuation.resume(throwing: HostCommands.Failure(message: "Unable to obtain Anisette data"))
+                        continuation.resume(throwing: DarwinError(.anisetteFailed, "Unable to obtain Anisette data"))
                         return
                     }
                     var headers: [String: String] = [:]
@@ -1602,7 +1602,7 @@
                     }
                     let missing = ["X-Apple-I-MD", "X-Apple-I-MD-M"].filter { headers[$0] == nil }
                     guard missing.isEmpty else {
-                        continuation.resume(throwing: HostCommands.Failure(message: "Anisette data is missing \(missing.joined(separator: ", "))"))
+                        continuation.resume(throwing: DarwinError(.anisetteFailed, "Anisette data is missing \(missing.joined(separator: ", "))"))
                         return
                     }
                     continuation.resume(returning: headers)
@@ -1619,7 +1619,7 @@
                     } else if ok {
                         continuation.resume()
                     } else {
-                        continuation.resume(throwing: HostCommands.Failure(message: "Anisette synchronization failed"))
+                        continuation.resume(throwing: DarwinError(.anisetteFailed, "Anisette synchronization failed"))
                     }
                 }
             }
@@ -1643,7 +1643,7 @@
                     } else if ok {
                         continuation.resume()
                     } else {
-                        continuation.resume(throwing: HostCommands.Failure(message: "Anisette provisioning failed"))
+                        continuation.resume(throwing: DarwinError(.anisetteFailed, "Anisette provisioning failed"))
                     }
                 }
             }

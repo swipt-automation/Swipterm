@@ -17,7 +17,7 @@
             switch arguments.first {
             case "stream":
                 guard let configuration = HostAudioStream.Configuration(arguments: arguments.dropFirst()) else {
-                    throw HostCommands.Failure(message: "invalid stream configuration: \(arguments.dropFirst().joined(separator: " "))", status: 2)
+                    throw DarwinError(.invalidArgument, "invalid stream configuration: \(arguments.dropFirst().joined(separator: " "))")
                 }
                 let stream = try HostAudioStream(
                     configuration,
@@ -39,7 +39,7 @@
             case "volume":
                 if arguments.count > 1 {
                     guard arguments.count == 2, let volume = Float(arguments[1]) else {
-                        throw HostCommands.Failure(message: "invalid volume: \(arguments.dropFirst().joined(separator: " "))", status: 2)
+                        throw DarwinError(.invalidArgument, "invalid volume: \(arguments.dropFirst().joined(separator: " "))")
                     }
                     try await setVolume(volume)
                 }
@@ -52,7 +52,7 @@
                 try await Self.write(authorization.rawValue, to: invocation.standardOutput)
                 return 0
             default:
-                throw HostCommands.Failure(message: "expected stream, volume or authorization", status: 2)
+                throw DarwinError(.invalidArgument, "expected stream, volume or authorization")
             }
         }
 
@@ -63,7 +63,7 @@
         /// The slider of the system is the only interface that changes the volume.
         private func setVolume(_ volume: Float) async throws {
             let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }
-            guard let window = windows.first else { throw HostCommands.Failure(message: "no active window") }
+            guard let window = windows.first else { throw DarwinError(.audioFailed, "no active window") }
             let view = MPVolumeView(frame: CGRect(x: -1000, y: -1000, width: 100, height: 40))
             window.addSubview(view)
             defer { view.removeFromSuperview() }
@@ -71,7 +71,7 @@
             // It takes the volume of the system over asynchronously, and passes changes on in the same way.
             try await Task.sleep(nanoseconds: 100_000_000)
             guard let slider = view.subviews.lazy.compactMap({ $0 as? UISlider }).first else {
-                throw HostCommands.Failure(message: "MPVolumeView has no volume slider")
+                throw DarwinError(.audioFailed, "MPVolumeView has no volume slider")
             }
             slider.value = volume
             slider.sendActions(for: .valueChanged)

@@ -1,5 +1,6 @@
 #if DEBUG || SIDELOAD
     import Foundation
+    import os
     import SwiptermDarwin
     import XPC
 
@@ -39,6 +40,10 @@
     }
 
     nonisolated struct DarwinExtensionLauncher: DarwinWorkerLauncher {
+        private static let logger = Logger(
+            subsystem: Bundle.main.bundleIdentifier ?? "io.nekohasekai.swipterm",
+            category: "darwin-worker"
+        )
         fileprivate static let extensionClass: AnyClass? = NSClassFromString("NSExtension")
 
         static var isSupported: Bool {
@@ -63,7 +68,8 @@
                 service.run(message: message)
             } ended: { error in
                 if let error {
-                    AlertState.report("DarwinWorker", error: error)
+                    Self.logger.error("DarwinWorker ended with error: \(error.diagnosticMessage, privacy: .public)")
+                    Trace.recordError(error)
                 }
                 ended()
             }

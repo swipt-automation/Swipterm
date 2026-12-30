@@ -111,7 +111,7 @@
             do {
                 entries = try JSONDecoder().decode([Entry].self, from: data)
             } catch {
-                throw HostCommands.Failure(message: "Xcode release catalog (\(response.responseSummary)): \(error.diagnosticMessage)")
+                throw DarwinError(.catalogFailed, "Xcode release catalog (\(response.responseSummary)): \(error.diagnosticMessage)", underlying: error)
             }
             var releases: [XcodeRelease] = []
             for entry in entries {

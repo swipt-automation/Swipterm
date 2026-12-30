@@ -65,11 +65,20 @@ final class HostLocation: NSObject {
         }
     }
 
-    nonisolated enum Failure: LocalizedError, Sendable {
+    nonisolated enum Failure: OperationFailure {
         case authorizationDenied
         case foregroundRequired
         case alwaysAuthorizationRequired
         case timedOut
+
+        var errorCode: String {
+            switch self {
+            case .authorizationDenied: OperationError.Code.permissionDenied.rawValue
+            case .foregroundRequired: OperationError.Code.missingPrecondition.rawValue
+            case .alwaysAuthorizationRequired: OperationError.Code.permissionDenied.rawValue
+            case .timedOut: "location_timeout"
+            }
+        }
 
         var errorDescription: String? {
             switch self {

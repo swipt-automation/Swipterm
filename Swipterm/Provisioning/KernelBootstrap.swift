@@ -9,8 +9,12 @@ nonisolated struct KernelPackage: Sendable {
     let isDependency: Bool
 }
 
-private nonisolated struct KernelBootstrapError: LocalizedError {
+private nonisolated struct KernelBootstrapError: OperationFailure {
     let errorDescription: String?
+
+    var errorCode: String {
+        "kernel_bootstrap_failed"
+    }
 
     init(_ message: String) {
         errorDescription = message
@@ -40,6 +44,19 @@ nonisolated struct KernelBootstrap: Sendable {
     let release: OSRelease
 
     @concurrent func packages(in builder: LinuxRootImageBuilder, fetch: Fetch) async throws -> [KernelPackage] {
+        try await Trace.span(
+            "KernelBootstrap.packages",
+            layer: "provisioning",
+            inputs: [
+                TraceAttribute("distribution", .string(distribution.rawValue)),
+                TraceAttribute("version", release.versionID.map(TraceValue.string) ?? .null),
+            ]
+        ) {
+            try await resolvePackages(in: builder, fetch: fetch)
+        }
+    }
+
+    @concurrent private func resolvePackages(in builder: LinuxRootImageBuilder, fetch: Fetch) async throws -> [KernelPackage] {
         switch distribution {
         case .debian:
             let codename = try release.field(\.versionCodename, "VERSION_CODENAME")
@@ -129,6 +146,19 @@ nonisolated struct KernelBootstrap: Sendable {
     }
 
     @concurrent func register(_ installed: [Installed], in builder: LinuxRootImageBuilder) async throws {
+        try await Trace.span(
+            "KernelBootstrap.register",
+            layer: "provisioning",
+            inputs: [
+                TraceAttribute("distribution", .string(distribution.rawValue)),
+                TraceAttribute("packages", .list(installed.map { .string($0.package.name) })),
+            ]
+        ) {
+            try await registerPackages(installed, in: builder)
+        }
+    }
+
+    @concurrent private func registerPackages(_ installed: [Installed], in builder: LinuxRootImageBuilder) async throws {
         switch distribution {
         case .debian, .devuan, .kali, .parrot, .ubuntu:
             try registerDpkg(installed, in: builder)

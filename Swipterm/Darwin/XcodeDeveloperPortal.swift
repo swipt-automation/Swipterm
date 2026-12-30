@@ -120,7 +120,7 @@
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                throw HostCommands.Failure(message: "\(operation): \(error.diagnosticMessage)")
+                throw DarwinError(.portalFailed, "\(operation): \(error.diagnosticMessage)", underlying: error)
             }
         }
     }
