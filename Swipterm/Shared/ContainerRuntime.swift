@@ -12,9 +12,7 @@ nonisolated protocol ContainerRuntime: HostCommandRegistry, AnyObject {
     func openSession(_ request: GuestSession.Request) async throws -> GuestSession
     func collectProcessEnergy(minimumCPUNanoseconds: UInt64) async throws -> [ProcessEnergySample]
     func attach(_ connection: USBConnection, disconnectHandler: @escaping @Sendable () -> Void) async throws -> any GuestUSBDevice
-    #if JAILBREAK
-        func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32
-    #endif
+    func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32
     func reclaimMemory()
     /// Throws when the container couldn’t store all of its changes, though it is shut down nevertheless.
     func shutdown() async throws

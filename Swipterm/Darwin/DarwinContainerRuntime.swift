@@ -102,16 +102,14 @@
             try await runtime.collectProcessEnergy(minimumCPUNanoseconds: minimumCPUNanoseconds)
         }
 
-        #if JAILBREAK
-            func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
-                let process = try await spawnShell(command, as: user, in: directory, environment: [:], standardIO: standardIO, startsSession: false)
-                return await withTaskCancellationHandler {
-                    await process.termination
-                } onCancel: {
-                    try? process.send(ProcessSignal(rawValue: SIGHUP))
-                }.exitStatus
-            }
-        #endif
+        func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
+            let process = try await spawnShell(command, as: user, in: directory, environment: [:], standardIO: standardIO, startsSession: false)
+            return await withTaskCancellationHandler {
+                await process.termination
+            } onCancel: {
+                try? process.send(ProcessSignal(rawValue: SIGHUP))
+            }.exitStatus
+        }
 
         private func spawnShell(
             _ command: String?,

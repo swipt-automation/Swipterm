@@ -34,7 +34,7 @@
             errno = 0
             guard let entry = getpwuid(uid)?.pointee else {
                 if errno != 0 { throw POSIXError(errno, operation: "getpwuid(\(uid))") }
-                throw HostCommands.Failure(message: "no host account for user ID \(uid)")
+                throw OperationError(.notFound, "no host account for user ID \(uid)")
             }
             return (String(cString: entry.pw_name), JailbreakRoot.shellPath(String(cString: entry.pw_dir)), JailbreakRoot.shellPath(String(cString: entry.pw_shell)))
         }
@@ -72,7 +72,7 @@
             var info = stat()
             guard stat(path, &info) == 0 else {
                 let code = errno
-                throw HostCommands.Failure(message: "stat \(JailbreakRoot.shellPath(path)): \(POSIXError.message(code))")
+                throw OperationError(.notFound, "stat \(JailbreakRoot.shellPath(path)): \(POSIXError.message(code))")
             }
             return info.st_mode & S_IFMT == S_IFDIR
         }
@@ -87,7 +87,7 @@
             if command.contains("/") {
                 return expandPath(command, relativeTo: directory, home: home)
             }
-            var failure: HostCommands.Failure?
+            var failure: OperationError?
             for entry in path.split(separator: ":") {
                 let candidate = JailbreakRoot.hostPath("\(entry)/\(command)")
                 var info = stat()
@@ -101,13 +101,13 @@
                 let code = errno
                 if code != ENOENT, code != ENOTDIR, failure == nil {
                     let operation = status == 0 ? "access(X_OK)" : "stat"
-                    failure = HostCommands.Failure(message: "\(operation) \(JailbreakRoot.shellPath(candidate)): \(POSIXError.message(code))", status: 126)
+                    failure = OperationError(.permissionDenied, "\(operation) \(JailbreakRoot.shellPath(candidate)): \(POSIXError.message(code))", status: 126)
                 }
             }
             if let failure {
                 throw failure
             }
-            throw HostCommands.Failure(message: "\(command): command not found", status: 127)
+            throw OperationError(.notFound, "\(command): command not found", status: 127)
         }
 
         static func run(
@@ -118,8 +118,10 @@
             directory: String
         ) async throws -> Int32 {
             if let size = try await invocation.enableRawTerminal() {
+                Trace.decision("host_terminal_mode", outcome: "pty")
                 return try await runInTerminal(invocation, size: size, executable: executable, arguments: arguments, environment: environment, directory: directory)
             }
+            Trace.decision("host_terminal_mode", outcome: "pipes")
             var pipes: [(read: Int32, write: Int32)] = []
             let pid: pid_t
             do {
@@ -314,7 +316,7 @@
             try fileActions(&actions)
             typealias AddChdir = @convention(c) (UnsafeMutablePointer<posix_spawn_file_actions_t?>, UnsafePointer<CChar>) -> Int32
             guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "posix_spawn_file_actions_addchdir_np") else {
-                throw HostCommands.Failure(message: "dlsym posix_spawn_file_actions_addchdir_np: \(String(cString: dlerror()))")
+                throw OperationError(.internalError, "dlsym posix_spawn_file_actions_addchdir_np: \(String(cString: dlerror()))")
             }
             let addChdir = unsafeBitCast(symbol, to: AddChdir.self)
             try check(addChdir(&actions, directory), "posix_spawn_file_actions_addchdir_np \(JailbreakRoot.shellPath(directory))")
@@ -343,8 +345,9 @@
                 }
             }
             guard status == 0 else {
-                throw HostCommands.Failure(
-                    message: "posix_spawn \(JailbreakRoot.shellPath(executable)) in \(JailbreakRoot.shellPath(directory)): \(POSIXError.message(status))",
+                throw OperationError(
+                    status == ENOENT ? .notFound : .executionFailed,
+                    "posix_spawn \(JailbreakRoot.shellPath(executable)) in \(JailbreakRoot.shellPath(directory)): \(POSIXError.message(status))",
                     status: status == ENOENT ? 127 : 126
                 )
             }
@@ -373,218 +376,39 @@
             }
             return (descriptors[0], descriptors[1])
         }
-    }
 
-    nonisolated extension HostCommands {
-        static let hostOptions: [(short: Character, long: String, value: String?, description: String)] = [
-            ("d", "dir", "<dir>", "Host working directory"),
-            ("e", "env", "<KEY=VALUE>", "Set host environment variable"),
-            ("i", "ignore-env", nil, "Start with an empty host environment"),
-            ("h", "help", nil, "Show help"),
-        ]
-
-        static let hostUsage = usage("swipterm host [options] [--] [<command> [arg...]]", [
-            ("options", hostOptions.map { option in
-                ("-\(option.short), --\(option.long)" + (option.value.map { " \($0)" } ?? ""), option.description)
-            }),
-        ])
-
-        private struct HostOptions {
-            var directory: String?
-            var environment: [String: String] = [:]
-            var ignoreEnvironment = false
-            var help = false
-            var command: [String] = []
+        static func completePaths(prefix: String, directoriesOnly: Bool) -> [(value: String, description: String)] {
+            if prefix == "~" {
+                return [("~/", "Directory")]
+            }
+            guard let home = try? account().home else { return [] }
+            let slash = prefix.lastIndex(of: "/")
+            let directoryPrefix = slash.map { String(prefix[...$0]) } ?? ""
+            let namePrefix = slash.map { String(prefix[prefix.index(after: $0)...]) } ?? prefix
+            let directory = expandPath(directoryPrefix.isEmpty ? "." : directoryPrefix, relativeTo: JailbreakRoot.hostPath(home), home: home)
+            var results: [(value: String, description: String)] = []
+            for name in ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).sorted()
+                where name.hasPrefix(namePrefix) && (namePrefix.hasPrefix(".") || !name.hasPrefix("."))
+            {
+                let path = "\(directory)/\(name)"
+                if (try? isDirectory(path)) == true {
+                    results.append((directoryPrefix + name + "/", "Directory"))
+                } else if !directoriesOnly, isExecutable(path) {
+                    results.append((directoryPrefix + name, "Executable"))
+                }
+            }
+            return results
         }
 
-        func handleHost(_ invocation: Invocation, arguments: ArraySlice<String>) async throws -> Int32 {
-            let options: HostOptions
-            do {
-                options = try Self.parseHostOptions(arguments)
-            } catch let error as Failure {
-                try await invocation.standardError.write(Data("swipterm host: \(error.message)\n\(Self.hostUsage)".utf8))
-                return 2
-            }
-            if options.help {
-                try await invocation.standardOutput.write(Data(Self.hostUsage.utf8))
-                return 0
-            }
-
-            do {
-                let account = try HostExecution.account()
-                let base = try await invocation.fileSystem.hostURL(for: invocation.workingDirectory, writable: false, followingLast: true)?.path ?? JailbreakRoot.hostPath(account.home)
-                var directory = base
-                if let requested = options.directory {
-                    directory = HostExecution.expandPath(requested, relativeTo: base, home: account.home)
-                    guard try HostExecution.isDirectory(directory) else {
-                        throw Failure(message: "\(requested): Not a directory")
-                    }
-                }
-
-                var environment: [String: String] = [:]
-                if !options.ignoreEnvironment {
-                    environment = invocation.environment.filter { key, _ in
-                        ["TERM", "COLORTERM", "LANG", "LANGUAGE", "TZ"].contains(key) || key.hasPrefix("LC_")
-                    }
-                    environment["PATH"] = HostExecution.searchPath
-                    environment["HOME"] = account.home
-                    environment["USER"] = account.user
-                    environment["LOGNAME"] = account.user
-                    environment["SHELL"] = account.shell
-                    environment["PWD"] = JailbreakRoot.shellPath(directory)
-                }
-                environment.merge(options.environment) { $1 }
-
-                let executable: String
-                let commandArguments: [String]
-                if let command = options.command.first {
-                    executable = try HostExecution.resolveExecutable(
-                        command,
-                        directory: directory,
-                        home: account.home,
-                        path: environment["PATH"] ?? HostExecution.searchPath
-                    )
-                    commandArguments = options.command
-                } else {
-                    executable = JailbreakRoot.hostPath(account.shell)
-                    commandArguments = ["-" + (account.shell as NSString).lastPathComponent]
-                }
-
-                return try await HostExecution.run(
-                    invocation,
-                    executable: executable,
-                    arguments: commandArguments,
-                    environment: environment,
-                    directory: directory
-                )
-            } catch let error as POSIXError where error.code == .EPIPE {
-                return 0
-            } catch is CancellationError {
-                return 130
-            } catch {
-                return await invocation.standardError.report(error, for: "swipterm host")
-            }
-        }
-
-        private static func parseHostOptions(_ arguments: ArraySlice<String>) throws -> HostOptions {
-            var options = HostOptions()
-            var index = arguments.startIndex
-
-            func nextValue(for flag: String) throws -> String {
-                guard index < arguments.endIndex else {
-                    throw Failure(message: "missing value for \(flag)")
-                }
-                defer { index += 1 }
-                return arguments[index]
-            }
-
-            func setEnvironment(_ assignment: String) throws {
-                guard let separator = assignment.firstIndex(of: "="), separator != assignment.startIndex else {
-                    throw Failure(message: "invalid environment assignment: \(assignment) (expected KEY=VALUE)")
-                }
-                options.environment[String(assignment[..<separator])] = String(assignment[assignment.index(after: separator)...])
-            }
-
-            while index < arguments.endIndex {
-                let argument = arguments[index]
-                index += 1
-                if argument == "--" {
-                    break
-                }
-                if argument.hasPrefix("--") {
-                    let parts = argument.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-                    let inline = parts.count == 2 ? String(parts[1]) : nil
-                    switch parts[0] {
-                    case "--dir":
-                        options.directory = try inline ?? nextValue(for: "--dir")
-                    case "--env":
-                        try setEnvironment(inline ?? nextValue(for: "--env"))
-                    case "--ignore-env" where inline == nil:
-                        options.ignoreEnvironment = true
-                    case "--help" where inline == nil:
-                        options.help = true
-                        return options
-                    default:
-                        throw Failure(message: "unknown option: \(argument)")
-                    }
-                } else if argument.hasPrefix("-"), argument.count > 1 {
-                    var flags = argument.dropFirst()
-                    while let flag = flags.popFirst() {
-                        switch flag {
-                        case "i":
-                            options.ignoreEnvironment = true
-                        case "h":
-                            options.help = true
-                            return options
-                        case "d", "e":
-                            let value = try flags.isEmpty ? nextValue(for: "-\(flag)") : String(flags)
-                            flags = ""
-                            if flag == "d" {
-                                options.directory = value
-                            } else {
-                                try setEnvironment(value)
-                            }
-                        default:
-                            throw Failure(message: "unknown option: -\(flag)")
-                        }
-                    }
-                } else {
-                    index -= 1
-                    break
-                }
-            }
-            options.command = Array(arguments[index...])
-            return options
-        }
-
-        static func hostCompletionCandidates(for words: [String]) -> [(value: String, description: String)] {
-            let current = words.last ?? ""
-            var pendingValue: Character?
-            for token in words.dropLast() {
-                if pendingValue != nil {
-                    pendingValue = nil
-                } else if token == "--dir" || token == "--env" {
-                    pendingValue = token == "--dir" ? "d" : "e"
-                } else if token.hasPrefix("-"), !token.hasPrefix("--"), token.count > 1 {
-                    if let flag = token.dropFirst().firstIndex(where: { $0 == "d" || $0 == "e" }), token.index(after: flag) == token.endIndex {
-                        pendingValue = token[flag]
-                    }
-                } else if !token.hasPrefix("-") {
-                    return []
-                }
-            }
-
-            switch pendingValue {
-            case "d":
-                return completeHostPaths(prefix: current, directoriesOnly: true)
-            case "e":
-                return []
-            default:
-                break
-            }
-            if current.hasPrefix("--dir=") {
-                return completeHostPaths(prefix: String(current.dropFirst("--dir=".count)), directoriesOnly: true)
-                    .map { ("--dir=\($0.value)", $0.description) }
-            }
-            if current.hasPrefix("-d"), current.count > 2 {
-                return completeHostPaths(prefix: String(current.dropFirst(2)), directoriesOnly: true)
-                    .map { ("-d\($0.value)", $0.description) }
-            }
-            if current.hasPrefix("-") {
-                return hostOptions
-                    .flatMap { option -> [(value: String, description: String)] in
-                        [("-\(option.short)", option.description), ("--\(option.long)", option.description)]
-                    }
-                    .filter { $0.value.hasPrefix(current) }
-            }
-            if current.contains("/") || current.hasPrefix("~") {
-                return completeHostPaths(prefix: current, directoriesOnly: false)
+        static func completeCommandOrPath(prefix: String) -> [(value: String, description: String)] {
+            if prefix.contains("/") || prefix.hasPrefix("~") {
+                return completePaths(prefix: prefix, directoriesOnly: false)
             }
             var seen: Set<String> = []
             var results: [(value: String, description: String)] = []
-            for directory in HostExecution.searchPath.split(separator: ":").map(String.init) {
+            for directory in searchPath.split(separator: ":").map(String.init) {
                 for name in (try? FileManager.default.contentsOfDirectory(atPath: JailbreakRoot.hostPath(directory))) ?? []
-                    where name.hasPrefix(current) && !seen.contains(name) && HostExecution.isExecutable(JailbreakRoot.hostPath("\(directory)/\(name)"))
+                    where name.hasPrefix(prefix) && !seen.contains(name) && isExecutable(JailbreakRoot.hostPath("\(directory)/\(name)"))
                 {
                     seen.insert(name)
                     results.append((name, directory))
@@ -592,28 +416,150 @@
             }
             return results.sorted { $0.value < $1.value }
         }
+    }
 
-        private static func completeHostPaths(prefix: String, directoriesOnly: Bool) -> [(value: String, description: String)] {
-            if prefix == "~" {
-                return [("~/", "Directory")]
+    nonisolated struct HostCommandOperation: AppOperation {
+        static let id = "host.exec"
+
+        static let cli: CLICommandSpec? = CLICommandSpec(
+            path: ["host"],
+            synopsisOverride: "[options] [--] [<command> [arg...]]",
+            summary: "Run a command or shell on the host",
+            options: [
+                CLIOption(
+                    short: "d",
+                    long: "dir",
+                    kind: .value(placeholder: "<dir>"),
+                    description: "Host working directory",
+                    completion: .dynamic { context in
+                        HostExecution.completePaths(prefix: context.current, directoriesOnly: true)
+                    }
+                ),
+                CLIOption(
+                    short: "e",
+                    long: "env",
+                    kind: .repeatable(placeholder: "<KEY=VALUE>"),
+                    description: "Set host environment variable"
+                ),
+                CLIOption(
+                    short: "i",
+                    long: "ignore-env",
+                    kind: .flag,
+                    description: "Start with an empty host environment"
+                ),
+            ],
+            arguments: [
+                CLIArgument("command", multiplicity: .zeroOrMore, completion: .dynamic { context in
+                    let nonOptionPrior = context.words.dropLast().filter { !$0.hasPrefix("-") }
+                    guard nonOptionPrior.isEmpty else { return [] }
+                    return HostExecution.completeCommandOrPath(prefix: context.current)
+                }),
+            ],
+            supportsJSON: false,
+            stopsOptionParsingAtFirstPositional: true
+        )
+
+        struct Input: Sendable {
+            var directory: String?
+            var environment: [String: String] = [:]
+            var ignoreEnvironment = false
+            var command: [String] = []
+        }
+
+        static func traceInputs(for input: Input) -> [TraceAttribute] {
+            var attrs: [TraceAttribute] = [
+                TraceAttribute("ignore_env", .bool(input.ignoreEnvironment)),
+            ]
+            if let directory = input.directory {
+                attrs.append(TraceAttribute("dir", .string(directory)))
             }
-            guard let home = try? HostExecution.account().home else { return [] }
-            let slash = prefix.lastIndex(of: "/")
-            let directoryPrefix = slash.map { String(prefix[...$0]) } ?? ""
-            let namePrefix = slash.map { String(prefix[prefix.index(after: $0)...]) } ?? prefix
-            let directory = HostExecution.expandPath(directoryPrefix.isEmpty ? "." : directoryPrefix, relativeTo: JailbreakRoot.hostPath(home), home: home)
-            var results: [(value: String, description: String)] = []
-            for name in ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).sorted()
-                where name.hasPrefix(namePrefix) && (namePrefix.hasPrefix(".") || !name.hasPrefix("."))
-            {
-                let path = "\(directory)/\(name)"
-                if (try? HostExecution.isDirectory(path)) == true {
-                    results.append((directoryPrefix + name + "/", "Directory"))
-                } else if !directoriesOnly, HostExecution.isExecutable(path) {
-                    results.append((directoryPrefix + name, "Executable"))
+            if !input.command.isEmpty {
+                attrs.append(TraceAttribute("command", .list(input.command.map(TraceValue.string))))
+            }
+            return attrs
+        }
+
+        static func parseInput(_ parsed: ParsedCommand, context _: OperationParseContext) async throws -> Input {
+            var env: [String: String] = [:]
+            for assignment in parsed.values("env") {
+                guard let separator = assignment.firstIndex(of: "="), separator != assignment.startIndex else {
+                    throw OperationError(.invalidArgument, "invalid environment assignment: \(assignment) (expected KEY=VALUE)")
+                }
+                env[String(assignment[..<separator])] = String(assignment[assignment.index(after: separator)...])
+            }
+            return Input(
+                directory: parsed.value("dir"),
+                environment: env,
+                ignoreEnvironment: parsed.flag("ignore-env"),
+                command: parsed.positionals
+            )
+        }
+
+        static func perform(_ input: Input, context: OperationContext) async throws -> RawExitOutput {
+            guard HostExecution.isAvailable else {
+                throw OperationError(.unsupportedPlatform, "host command execution is unavailable on this platform")
+            }
+            guard let invocation = context.invocation else {
+                throw OperationError(.missingPrecondition, "host execution requires a command invocation stream")
+            }
+
+            let account = try HostExecution.account()
+            let base = try await invocation.fileSystem.hostURL(
+                for: invocation.workingDirectory,
+                writable: false,
+                followingLast: true
+            )?.path ?? JailbreakRoot.hostPath(account.home)
+            var directory = base
+            if let requested = input.directory {
+                directory = HostExecution.expandPath(requested, relativeTo: base, home: account.home)
+                guard try HostExecution.isDirectory(directory) else {
+                    throw OperationError(.invalidArgument, "\(requested): Not a directory")
                 }
             }
-            return results
+
+            var environment: [String: String] = [:]
+            if !input.ignoreEnvironment {
+                environment = invocation.environment.filter { key, _ in
+                    ["TERM", "COLORTERM", "LANG", "LANGUAGE", "TZ"].contains(key) || key.hasPrefix("LC_")
+                }
+                environment["PATH"] = HostExecution.searchPath
+                environment["HOME"] = account.home
+                environment["USER"] = account.user
+                environment["LOGNAME"] = account.user
+                environment["SHELL"] = account.shell
+                environment["PWD"] = JailbreakRoot.shellPath(directory)
+            }
+            environment.merge(input.environment) { $1 }
+
+            let executable: String
+            let commandArguments: [String]
+            if let command = input.command.first {
+                executable = try HostExecution.resolveExecutable(
+                    command,
+                    directory: directory,
+                    home: account.home,
+                    path: environment["PATH"] ?? HostExecution.searchPath
+                )
+                commandArguments = input.command
+            } else {
+                executable = JailbreakRoot.hostPath(account.shell)
+                commandArguments = ["-" + (account.shell as NSString).lastPathComponent]
+            }
+
+            do {
+                let status = try await HostExecution.run(
+                    invocation,
+                    executable: executable,
+                    arguments: commandArguments,
+                    environment: environment,
+                    directory: directory
+                )
+                return RawExitOutput(status: status)
+            } catch let error as POSIXError where error.code == .EPIPE {
+                return RawExitOutput(status: 0)
+            } catch is CancellationError {
+                return RawExitOutput(status: 130)
+            }
         }
     }
 #endif

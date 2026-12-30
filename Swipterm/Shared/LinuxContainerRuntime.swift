@@ -76,37 +76,35 @@ final nonisolated class LinuxContainerRuntime: ContainerRuntime {
         try await runtime.collectProcessEnergy(minimumCPUNanoseconds: minimumCPUNanoseconds)
     }
 
-    #if JAILBREAK
-        func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
-            func duplicate(_ descriptor: Int32) throws -> Int32 {
-                let copy = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
-                guard copy >= 0 else { throw POSIXError(errno, operation: "fcntl(\(descriptor), F_DUPFD_CLOEXEC)") }
-                return copy
-            }
-            let input = try PipeReader(fileDescriptor: duplicate(standardIO.input))
-            defer { input.close() }
-            let output = try PipeWriter(fileDescriptor: duplicate(standardIO.output))
-            defer { output.close() }
-            let error = try PipeWriter(fileDescriptor: duplicate(standardIO.error))
-            defer { error.close() }
-            let process = try await runtime.login(
-                user: user,
-                standardInput: input,
-                standardOutput: output,
-                standardError: error,
-                workingDirectory: directory,
-                command: command,
-                environment: Self.sessionEnvironment
-            )
-            return await withTaskCancellationHandler {
-                await process.termination
-            } onCancel: {
-                try? process.send(ProcessSignal(rawValue: SIGHUP))
-                output.close()
-                error.close()
-            }.exitStatus
+    func run(_ command: String?, as user: String, in directory: String?, standardIO: StandardDescriptors) async throws -> Int32 {
+        func duplicate(_ descriptor: Int32) throws -> Int32 {
+            let copy = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
+            guard copy >= 0 else { throw POSIXError(errno, operation: "fcntl(\(descriptor), F_DUPFD_CLOEXEC)") }
+            return copy
         }
-    #endif
+        let input = try PipeReader(fileDescriptor: duplicate(standardIO.input))
+        defer { input.close() }
+        let output = try PipeWriter(fileDescriptor: duplicate(standardIO.output))
+        defer { output.close() }
+        let error = try PipeWriter(fileDescriptor: duplicate(standardIO.error))
+        defer { error.close() }
+        let process = try await runtime.login(
+            user: user,
+            standardInput: input,
+            standardOutput: output,
+            standardError: error,
+            workingDirectory: directory,
+            command: command,
+            environment: Self.sessionEnvironment
+        )
+        return await withTaskCancellationHandler {
+            await process.termination
+        } onCancel: {
+            try? process.send(ProcessSignal(rawValue: SIGHUP))
+            output.close()
+            error.close()
+        }.exitStatus
+    }
 
     func reclaimMemory() {
         runtime.reclaimMemory()
