@@ -27,6 +27,9 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_adb-tls-connect._tcp</string>
+#if defined(DEBUG)
+		<string>_swipterm._tcp</string>
+#endif
 #if defined(DEBUG) || defined(SIDELOAD)
 #if !defined(JAILBREAK)
 		<string>_swipdebug._tcp</string>
@@ -38,6 +41,10 @@
 		<string>_remotepairing-pairable-host._tcp</string>
 #endif
 	</array>
+#if defined(DEBUG)
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>This will let programs in containers access your local network.</string>
+#endif
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>This will keep containers running in the background and let programs in them access your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

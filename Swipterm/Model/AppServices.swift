@@ -26,7 +26,7 @@ final class AppServices {
         let certificates: DeveloperCertificateStore
     #endif
 
-    #if JAILBREAK
+    #if JAILBREAK || DEBUG
         private var commandLine: CommandLineServer?
     #endif
 
