@@ -5,6 +5,7 @@ import SwiftUI
 struct ProvisioningView: View {
     let creation: ContainerCreation
 
+    @Environment(\.appServices) private var services
     @Environment(AppSettings.self) private var settings
     @State private var terminal: SetupTerminal?
     @State private var alert: AlertState?
@@ -30,9 +31,7 @@ struct ProvisioningView: View {
             .navigationTitle(Text(verbatim: creation.name))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarItemCompat(isPresent: creation.state == .running, placement: creation.activatesWhenFinished ? .cancellationAction : .primaryAction) {
-                Button("Cancel", role: .cancel) {
-                    creation.cancel()
-                }
+                Button("Cancel", role: .cancel, action: cancelCreation)
             }
             .alert($alert)
             .onChangeCompat(of: creation.state, initial: true) { state in
@@ -41,8 +40,8 @@ struct ProvisioningView: View {
                     return
                 }
                 alert = AlertState(String(localized: "Couldn’t Create Container"), errorMessage: message, recoveryActions: [
-                    AlertState.Action(label: String(localized: "Retry"), role: nil, perform: creation.start),
-                    AlertState.Action(label: String(localized: "Cancel"), role: .cancel, perform: creation.cancel),
+                    AlertState.Action(label: String(localized: "Retry"), role: nil, perform: retryCreation),
+                    AlertState.Action(label: String(localized: "Cancel"), role: .cancel, perform: cancelCreation),
                 ])
             }
             .onAppear {
@@ -52,6 +51,32 @@ struct ProvisioningView: View {
             }
             .onDisappear {
                 terminal?.detach()
+            }
+        }
+    }
+
+    private func retryCreation() {
+        Task {
+            do {
+                _ = try await services.perform(
+                    ContainerCreationRetryOperation.self,
+                    input: .init(id: creation.id, wait: false)
+                )
+            } catch {
+                alert = AlertState(String(localized: "Couldn’t Create Container"), errorMessage: error.diagnosticMessage)
+            }
+        }
+    }
+
+    private func cancelCreation() {
+        Task {
+            do {
+                _ = try await services.perform(
+                    ContainerCreationCancelOperation.self,
+                    input: .init(id: creation.id)
+                )
+            } catch {
+                alert = AlertState(String(localized: "Couldn’t Cancel Creation"), errorMessage: error.diagnosticMessage)
             }
         }
     }
@@ -104,8 +129,10 @@ private final class SetupTerminal {
     }
 
     func detach() {
-        console.unsubscribe(subscription!)
-        subscription = nil
+        if let subscription {
+            console.unsubscribe(subscription)
+            self.subscription = nil
+        }
         surfaceView.setSurfaceVisible(false)
     }
 }

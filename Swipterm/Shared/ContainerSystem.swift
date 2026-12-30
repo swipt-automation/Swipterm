@@ -19,6 +19,18 @@ final class ContainerSystem {
         var runsGuest: Bool {
             self == .booting || self == .running || self == .shuttingDown
         }
+
+        nonisolated var statusName: String {
+            switch self {
+            case .checking: "checking"
+            case .setup: "setup"
+            case .booting: "booting"
+            case .running: "running"
+            case .shuttingDown: "shutting_down"
+            case .halted: "halted"
+            case .failed: "failed"
+            }
+        }
     }
 
     struct BootFailure: Equatable, Identifiable {
@@ -125,6 +137,78 @@ final class ContainerSystem {
         runtime?.fileSystem
     }
 
+    var appServices: AppServices? {
+        (host as? AppHostIntegration)?.services
+    }
+
+    func validateMacOSPreconditions() async throws {
+        try await Trace.span("ContainerSystem.validateMacOSPreconditions", layer: "system") {
+            _ = try ContainerPlatform.requireMacOS()
+            #if DEBUG || SIDELOAD
+                if let extensions = DarwinSupport.shared?.extensions {
+                    if let configFailure = extensions.configurationFailure {
+                        Trace.decision("macos_extension_config", outcome: "failed")
+                        throw configFailure
+                    }
+                    await DeveloperCertificateStore.shared.refresh()
+                    guard DeveloperCertificateStore.shared.isConfigured else {
+                        Trace.decision("developer_certificate", outcome: "missing")
+                        throw DarwinExtensionError.missingCertificate
+                    }
+                    Trace.decision("developer_certificate", outcome: "configured")
+                }
+            #endif
+        }
+    }
+
+    func validateSwitchPreconditions(to target: Container, allowActiveWhenStopped: Bool = false) async throws {
+        try await Trace.span(
+            "ContainerSystem.validateSwitchPreconditions",
+            layer: "system",
+            targets: [TraceTarget(kind: "container", id: target.id, name: target.metadata.name)]
+        ) {
+            if target.id == store.activeContainerID {
+                let isStopped = state == .halted || state == .setup || {
+                    if case .failed = state { return true }
+                    return false
+                }()
+                if !(allowActiveWhenStopped && isStopped) {
+                    Trace.decision("switch_target", outcome: "already_active")
+                    throw ContainerError.active(target.metadata.name)
+                }
+            }
+            guard store.occupancy(of: target.id) == nil else {
+                Trace.decision("target_occupancy", outcome: "busy")
+                throw ContainerError.busy(target.metadata.name)
+            }
+            if let runningCreation = store.creations.first(where: { $0.state == .running }) {
+                Trace.decision("global_busy", outcome: "creation_running", inputs: [
+                    TraceAttribute("creation_id", .string(runningCreation.id)),
+                ])
+                throw OperationError(
+                    .busy,
+                    String(localized: "\(runningCreation.name) is initializing; wait for it to finish or cancel it before switching containers.")
+                )
+            }
+            if !store.exportProgress.isEmpty {
+                Trace.decision("global_busy", outcome: "export_running")
+                throw OperationError(.busy, String(localized: "A container export is in progress."))
+            }
+            if !store.conversionProgress.isEmpty {
+                Trace.decision("global_busy", outcome: "migration_running")
+                throw OperationError(.busy, String(localized: "A file system migration is in progress."))
+            }
+            if store.hasEnteredContainers {
+                Trace.decision("global_busy", outcome: "container_entered")
+                throw OperationError(.busy, String(localized: "Another container is currently entered."))
+            }
+            if target.metadata.platform == .macOS {
+                try await validateMacOSPreconditions()
+            }
+            Trace.decision("switch_preconditions", outcome: "ok")
+        }
+    }
+
     #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
         func create(_: ContainerCreation.Request) throws -> ContainerCreation? {
             state = .running
@@ -168,6 +252,9 @@ final class ContainerSystem {
     #endif
 
     func restart(kernel: ContainerKernel? = nil) {
+        Trace.decision("system_restart", outcome: store.activeContainer?.metadata.name ?? "no_active_container", inputs: [
+            TraceAttribute("kernel_override", kernel.map { .string($0.cliName) } ?? .null),
+        ])
         let generation = beginOperation()
         console = ConsoleBuffer()
         tearDownInBackground(detachRuntimeForShutdown())
@@ -181,8 +268,23 @@ final class ContainerSystem {
         }
     }
 
+    func halt() async {
+        await Trace.span("ContainerSystem.halt", layer: "system") {
+            let generation = beginOperation()
+            console = ConsoleBuffer()
+            let targetState: State = store.activeContainer == nil ? .setup : .halted
+            Trace.decision("target_state", outcome: targetState.statusName)
+            state = targetState
+            tearDownInBackground(detachRuntimeForShutdown())
+            await pendingTeardown?.value
+            guard self.generation == generation else { return }
+            console.close()
+        }
+    }
+
     func shutDown() {
         guard state != .shuttingDown else { return }
+        Trace.decision("system_shutdown", outcome: "poweroff")
         let generation = beginOperation()
         console = ConsoleBuffer()
         consoleBoot = runtimeBoot
@@ -191,34 +293,75 @@ final class ContainerSystem {
         activeTask = Task {
             await pendingTeardown?.value
             guard self.generation == generation else { return }
-            try? await Task.sleep(seconds: 0.1)
+            try? await Task.sleep(seconds: 0.15)
             console.close()
             exit(0)
         }
     }
 
-    func activate(_ container: Container) throws {
-        try store.activate(container.id)
-        host.activeContainerDidChange()
-        restart()
+    func shutDownAndScheduleExit() async {
+        await Trace.span("ContainerSystem.shutDown", layer: "system") {
+            guard state != .shuttingDown else { return }
+            let generation = beginOperation()
+            console = ConsoleBuffer()
+            consoleBoot = runtimeBoot
+            state = .shuttingDown
+            tearDownInBackground(detachRuntimeForShutdown())
+            await pendingTeardown?.value
+            guard self.generation == generation else { return }
+            console.close()
+            activeTask = Task {
+                try? await Task.sleep(seconds: 0.15)
+                guard self.generation == generation else { return }
+                exit(0)
+            }
+        }
     }
 
-    func delete(_ container: Container) throws {
-        let wasActive = container.id == store.activeContainerID
-        try store.delete(container)
-        portForwarding.removeAll(in: container.id)
-        usbStore.removeAll(in: container.id)
-        if wasActive {
-            tearDownInBackground(detachRuntimeForShutdown(), reportsFailure: false)
+    func activate(_ container: Container) throws {
+        try Trace.spanSync(
+            "ContainerSystem.activate",
+            layer: "system",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            try store.activate(container.id)
             host.activeContainerDidChange()
             restart()
         }
-        store.emptyTrash(after: pendingTeardown)
     }
 
-    func export(_ container: Container) async throws -> URL {
-        try await withStoppedContainers([container]) { prepare in
-            try await store.export(container, prepare: prepare)
+    func delete(_ container: Container) throws {
+        try Trace.spanSync(
+            "ContainerSystem.delete",
+            layer: "system",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            let wasActive = container.id == store.activeContainerID
+            Trace.decision("deleting_active_container", outcome: wasActive ? "true" : "false")
+            try store.delete(container)
+            portForwarding.removeAll(in: container.id)
+            usbStore.removeAll(in: container.id)
+            if wasActive {
+                tearDownInBackground(detachRuntimeForShutdown(), reportsFailure: false)
+                host.activeContainerDidChange()
+                restart()
+            }
+            store.emptyTrash(after: pendingTeardown)
+        }
+    }
+
+    func export(
+        _ container: Container,
+        onProgress: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        try await Trace.span(
+            "ContainerSystem.export",
+            layer: "system",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            try await withStoppedContainers([container]) { prepare in
+                try await store.export(container, prepare: prepare, onProgress: onProgress)
+            }
         }
     }
 
@@ -398,7 +541,7 @@ final class ContainerSystem {
     func bootedRuntime() async throws -> any ContainerRuntime {
         await waitWhile { state == .checking || state == .booting || state == .shuttingDown }
         if case let .failed(failure) = state {
-            throw HostCommands.Failure(message: failure.message)
+            throw OperationError(code: "container_boot_failed", failure.message)
         }
         guard let runtime, state == .running else {
             throw ContainerError.noMachine
@@ -701,11 +844,38 @@ final class ContainerSystem {
     ) async {
         console = ConsoleBuffer()
         state = .booting
-        switch container.metadata.configuration {
-        case let .linux(configuration):
-            await bootLinux(container, configuration: configuration, kernel: kernel, generation: generation)
-        case .macOS:
-            await bootMacOS(container, generation: generation)
+        let bootAction = { @MainActor () async in
+            Trace.decision("boot_platform", outcome: container.metadata.platform.rawValue)
+            switch container.metadata.configuration {
+            case let .linux(configuration):
+                await self.bootLinux(container, configuration: configuration, kernel: kernel, generation: generation)
+            case .macOS:
+                await self.bootMacOS(container, generation: generation)
+            }
+        }
+        if let traces = appServices?.traces {
+            await Trace.$activeSpan.withValue(nil) {
+                await Trace.$activeTree.withValue(nil) {
+                    await traces.execute(
+                        operation: "system.boot",
+                        origin: "task",
+                        inputs: [
+                            TraceAttribute("platform", .string(container.metadata.platform.rawValue)),
+                            TraceAttribute("kernel_override", kernel.map { .string($0.cliName) } ?? .null),
+                        ],
+                        targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)],
+                        statusOverride: { _ in
+                            if case .running = self.state { return .succeeded }
+                            if self.generation != generation { return .canceled }
+                            return .failed
+                        }
+                    ) {
+                        await bootAction()
+                    }
+                }
+            }
+        } else {
+            await bootAction()
         }
     }
 
@@ -729,12 +899,14 @@ final class ContainerSystem {
                 guard self.generation == generation else { return }
                 selectedKernel = selectedKernel.resolved(in: releases)
             }
+            Trace.decision("selected_kernel", outcome: selectedKernel.cliName)
             try await bootRoot(container, kernel: selectedKernel.runtimeKernel, generation: generation)
             store.runtime = runtime?.linux
             state = .running
             startUsageSampling()
             completeRunningWaiters()
         } catch {
+            Trace.recordError(error)
             guard self.generation == generation else { return }
             cancelRunningWaiters()
             let bootConsole = console
@@ -809,6 +981,7 @@ final class ContainerSystem {
             startUsageSampling()
             completeRunningWaiters()
         } catch {
+            Trace.recordError(error)
             guard self.generation == generation else { return }
             cancelRunningWaiters()
             state = .failed(BootFailure(platform: .macOS, message: error.diagnosticMessage))

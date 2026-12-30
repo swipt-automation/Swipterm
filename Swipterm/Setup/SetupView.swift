@@ -16,16 +16,21 @@ struct SetupView: View {
         case password
     }
 
+    private enum PendingSubmission {
+        case create(ContainerCreateOperation.Input)
+        case importArchive(URL)
+    }
+
     @Binding var draft: SetupDraft
     let onCreated: (ContainerCreation) -> Void
 
+    @Environment(\.appServices) private var services
     @Environment(LinuxDistributionCatalogStore.self) private var catalog
-    @Environment(ContainerSystem.self) private var system
     @Environment(ContainerStore.self) private var store
     #if DEBUG || SIDELOAD
         private enum SetupStep {
-            case certificate(ContainerCreation.Request)
-            case swipDebug(ContainerCreation.Request)
+            case certificate(PendingSubmission)
+            case swipDebug(PendingSubmission)
         }
 
         @State private var step: SetupStep?
@@ -36,6 +41,7 @@ struct SetupView: View {
     @State private var showFileImporter = false
     @State private var importsContainer = false
     @State private var showSoftware = false
+    @State private var isSubmitting = false
     @State private var alert: AlertState?
     @FocusState private var focusedField: Field?
 
@@ -167,22 +173,18 @@ struct SetupView: View {
                 if !presented { step = nil }
             }) {
                 switch step {
-                case let .certificate(request):
+                case let .certificate(pending):
                     DeveloperCertificateSetupView {
-                        if needsJITSetup {
-                            step = .swipDebug(request)
-                        } else {
-                            create(request)
-                        }
+                        submit { try await checkJITAndCreate(pending) }
                     }
-                case let .swipDebug(request):
+                case let .swipDebug(pending):
                     SwipDebugSetupView(purpose: JITController.purpose) {
                         jit.swipDebugAuthorizationChanged(true)
-                        create(request)
+                        submit { try await performCreate(pending) }
                     } onBlocked: { _ in
                         jit.swipDebugAuthorizationChanged(false)
                     } onSkip: {
-                        create(request)
+                        submit { try await performCreate(pending) }
                     }
                 case nil:
                     EmptyView()
@@ -200,7 +202,7 @@ struct SetupView: View {
                 do {
                     let url = try result.get()
                     if importsContainer {
-                        create(.importArchive(url))
+                        submit { try await performCreate(.importArchive(url)) }
                         return
                     }
                     draft.linux.customFileURL = url
@@ -344,19 +346,7 @@ struct SetupView: View {
             Text("Import…")
                 .frame(maxWidth: .infinity)
         }
-    }
-
-    private func create(_ request: ContainerCreation.Request) {
-        #if DEBUG || SIDELOAD
-            step = nil
-        #endif
-        do {
-            if let creation = try system.create(request) {
-                onCreated(creation)
-            }
-        } catch {
-            alert = AlertState(String(localized: "Can’t Create Container"), errorMessage: error.diagnosticMessage)
-        }
+        .disabled(isSubmitting)
     }
 
     private var softwareView: SetupSoftwareView {
@@ -421,6 +411,7 @@ struct SetupView: View {
     }
 
     private var canInstall: Bool {
+        guard !isSubmitting else { return false }
         guard draft.platform == .linux else { return platformFailure == nil }
         let linux = draft.linux
         return switch linux.source {
@@ -490,34 +481,97 @@ struct SetupView: View {
     }
 
     private func loadReleases(for distribution: LinuxDistribution) async {
-        await catalog.loadIfNeeded(for: distribution)
-        guard !Task.isCancelled, selectedDistribution == distribution else { return }
-        if case let .failed(message) = catalog.loadState(for: distribution) {
-            alert = AlertState(String(localized: "Couldn’t Load Versions"), errorMessage: message)
+        do {
+            _ = try await services.perform(ContainerCatalogOperation.self, input: .init(distribution: distribution))
+        } catch {
+            guard !Task.isCancelled, selectedDistribution == distribution else { return }
+            alert = AlertState(String(localized: "Couldn’t Load Versions"), errorMessage: error.diagnosticMessage)
         }
     }
 
     private func startInstall() {
         focusedField = nil
         do {
-            let request = try ContainerCreation.Request.create(draft.creation(
+            let opInput = try draft.operationInput(
                 release: draft.linux.release(in: catalog),
-                defaultSSHPort: SSHServer.defaultPort(network: system.network),
                 defaultUsername: Self.fallbackUsername
-            ))
+            )
             #if DEBUG || SIDELOAD
-                if needsCertificate {
-                    step = .certificate(request)
-                    return
+                try Container.validateName(opInput.name)
+                try Container.validatePassword(opInput.password)
+                try store.validateUniqueName(opInput.name)
+                submit {
+                    if opInput.platform == .macOS, DarwinSupport.shared?.extensions != nil {
+                        await certificates.refresh()
+                        guard certificates.isConfigured else {
+                            step = .certificate(.create(opInput))
+                            return
+                        }
+                    }
+                    try await checkJITAndCreate(.create(opInput))
                 }
-                if needsJITSetup {
-                    step = .swipDebug(request)
-                    return
-                }
+            #else
+                submit { try await performCreate(.create(opInput)) }
             #endif
-            create(request)
         } catch {
             alert = AlertState(String(localized: "Can’t Create Container"), errorMessage: error.diagnosticMessage)
+        }
+    }
+
+    #if DEBUG || SIDELOAD
+        private func checkJITAndCreate(_ pending: PendingSubmission) async throws {
+            if needsJITSetup, !(await jit.swipDebugIsAuthorized()) {
+                step = .swipDebug(pending)
+                return
+            }
+            try await performCreate(pending)
+        }
+    #endif
+
+    private func submit(_ action: @escaping () async throws -> Void) {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        Task {
+            defer { isSubmitting = false }
+            do {
+                try await action()
+            } catch is CancellationError {
+            } catch {
+                alert = AlertState(String(localized: "Can’t Create Container"), errorMessage: error.diagnosticMessage)
+            }
+        }
+    }
+
+    private func performCreate(_ pending: PendingSubmission) async throws {
+        #if DEBUG || SIDELOAD
+            step = nil
+        #endif
+        let snapshot: ContainerCreationSnapshot
+        switch pending {
+        case let .create(input):
+            do {
+                let output = try await services.perform(ContainerCreateOperation.self, input: input)
+                guard case let .detached(creation) = output else { return }
+                snapshot = creation
+            } catch {
+                #if DEBUG || SIDELOAD
+                    if case DarwinExtensionError.missingCertificate = error {
+                        step = .certificate(pending)
+                        return
+                    }
+                #endif
+                throw error
+            }
+        case let .importArchive(url):
+            let output = try await services.perform(
+                ContainerImportOperation.self,
+                input: .init(source: .hostURL(url), detach: true)
+            )
+            guard case let .detached(creation) = output else { return }
+            snapshot = creation
+        }
+        if let creation = store.creations.first(where: { $0.id == snapshot.id }) {
+            onCreated(creation)
         }
     }
 

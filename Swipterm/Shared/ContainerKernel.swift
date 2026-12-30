@@ -1,3 +1,4 @@
+import Foundation
 import SwiptermKernel
 import SwiptermKit
 
@@ -24,6 +25,22 @@ nonisolated enum ContainerKernel: Hashable, Sendable {
         }
     }
 
+    var cliName: String {
+        switch self {
+        case .swipterm: "swipterm"
+        case .container: "container"
+        case let .release(release): release
+        }
+    }
+
+    var displayTitle: String {
+        switch self {
+        case .swipterm: "Swipterm"
+        case .container: String(localized: "Container")
+        case let .release(release): release
+        }
+    }
+
     func resolved(in releases: [String]) -> ContainerKernel {
         if case let .release(release) = self, !releases.contains(release) {
             .container
@@ -33,7 +50,14 @@ nonisolated enum ContainerKernel: Hashable, Sendable {
     }
 
     func isInstalled(in releases: [String]) -> Bool {
-        self == .swipterm || !releases.isEmpty
+        switch self {
+        case .swipterm:
+            true
+        case .container:
+            !releases.isEmpty
+        case let .release(release):
+            releases.contains(release)
+        }
     }
 }
 
@@ -52,13 +76,6 @@ extension ContainerKernel: Codable {
 
     nonisolated func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        switch self {
-        case .swipterm:
-            try container.encode("swipterm")
-        case .container:
-            try container.encode("container")
-        case let .release(release):
-            try container.encode(release)
-        }
+        try container.encode(cliName)
     }
 }

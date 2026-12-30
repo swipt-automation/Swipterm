@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import os
 import Perception
 import SwiptermKit
 
@@ -222,7 +223,7 @@ private nonisolated struct ContainerRecord: Codable, FetchableRecord, Persistabl
         case .linux:
             .linux(LinuxContainerConfiguration(distributionID: distributionID, kernel: kernel))
         case .macOS:
-            .macOS(fileSystem: fileSystem!)
+            .macOS(fileSystem: fileSystem ?? .fakefs)
         }
         return Container(id: id, metadata: ContainerMetadata(
             name: name,
@@ -241,6 +242,54 @@ nonisolated struct Container: Identifiable, Equatable, Sendable {
     let id: String
     var metadata: ContainerMetadata
 
+    static func isValidName(_ name: String) -> Bool {
+        guard !name.isEmpty, name.count <= 63 else { return false }
+        return name.range(
+            of: "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",
+            options: [.regularExpression, .anchored]
+        ) == name.startIndex ..< name.endIndex
+    }
+
+    static func validateName(_ name: String) throws {
+        guard isValidName(name) else {
+            throw OperationError(
+                .invalidArgument,
+                String(localized: "Container names must be 1–63 characters of lowercase letters, digits, and hyphens, starting and ending with a letter or digit.")
+            )
+        }
+    }
+
+    static func validatePassword(_ password: String?) throws {
+        guard let password, !password.isEmpty else { return }
+        if password.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+            throw OperationError(
+                .invalidArgument,
+                String(localized: "The password can’t contain line breaks or control characters.")
+            )
+        }
+    }
+
+    static func validateUsername(_ username: String, platform: ContainerPlatform, rejectExplicitRootOnLinux: Bool = false) throws {
+        if platform == .linux, rejectExplicitRootOnLinux, username == "root" {
+            throw OperationError(
+                .invalidArgument,
+                String(localized: "Turn on “Use root” instead of entering root as the username.")
+            )
+        }
+        if platform == .macOS, macOSSystemUsers.contains(username) {
+            throw OperationError(
+                .invalidArgument,
+                String(localized: "\(username) is a system account. Choose another username.")
+            )
+        }
+        guard isValidUsername(username) else {
+            throw OperationError(
+                .invalidArgument,
+                String(localized: "Use up to 32 lowercase letters, digits, underscores (_), and hyphens (-), starting with a letter or underscore.")
+            )
+        }
+    }
+
     static func isValidUsername(_ name: String) -> Bool {
         name.range(of: "[a-z_][a-z0-9_-]{0,31}", options: [.regularExpression, .anchored]) == name.startIndex ..< name.endIndex
     }
@@ -257,6 +306,8 @@ nonisolated struct Container: Identifiable, Equatable, Sendable {
 
 @Perceptible
 final class ContainerStore {
+    private nonisolated static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "container-store")
+
     private struct Attachment {
         let disk: LinuxDisk
         var mountPath: String?
@@ -386,22 +437,67 @@ final class ContainerStore {
         return jobs + resolved.filter { !$0.metadata.setupCompleted }.map { ContainerCreation.Job(id: $0.id, source: nil, metadata: $0.metadata) }
     }
 
+    func resolve(_ reference: String) throws -> Container {
+        try Trace.spanSync(
+            "ContainerStore.resolve",
+            layer: "store",
+            inputs: [TraceAttribute("reference", .string(reference))]
+        ) {
+            if let container = containers.first(where: { $0.id == reference }) {
+                Trace.decision("match_kind", outcome: "exact_id")
+                Trace.target("container", id: container.id, name: container.metadata.name)
+                return container
+            }
+            let named = containers.filter { $0.metadata.name == reference }
+            if let single = named.first, named.count == 1 {
+                Trace.decision("match_kind", outcome: "name")
+                Trace.target("container", id: single.id, name: single.metadata.name)
+                return single
+            }
+            let matches = named.isEmpty
+                ? containers.filter { $0.id.lowercased().hasPrefix(reference.lowercased()) }
+                : named
+            guard let container = matches.first else {
+                Trace.decision("match_kind", outcome: "not_found")
+                throw OperationError(.notFound, "no such container: \(reference)")
+            }
+            guard matches.count == 1 else {
+                let ids = matches.map { String($0.id.prefix(8)) }.joined(separator: ", ")
+                Trace.decision("match_kind", outcome: "ambiguous")
+                throw OperationError(.ambiguous, "\(reference) is ambiguous; use an ID: \(ids)")
+            }
+            Trace.decision("match_kind", outcome: "id_prefix")
+            Trace.target("container", id: container.id, name: container.metadata.name)
+            return container
+        }
+    }
+
+    func validateUniqueName(_ name: String, excludingID: String? = nil) throws {
+        if containers.contains(where: { $0.metadata.name == name && $0.id != excludingID })
+            || creations.contains(where: { $0.name == name && $0.id != excludingID })
+        {
+            throw OperationError(.alreadyExists, "a container named \(name) already exists")
+        }
+    }
+
     func consumeFileSystemMigrationPrompt() {
         shouldPromptFileSystemMigration = false
     }
 
-    func dismissFileSystemMigrationPrompt() {
+    func dismissFileSystemMigrationPrompt() throws {
         shouldPromptFileSystemMigration = false
-        do {
-            try preferences.update(true, for: Self.dismissedMigrationPromptKey)
-        } catch {
-            AppDatabase.report(error)
-        }
+        try preferences.update(true, for: Self.dismissedMigrationPromptKey)
     }
 
     func activate(_ id: String) throws {
-        try preferences.update(id, for: Self.activeContainerKey)
-        activeContainerID = id
+        try Trace.spanSync(
+            "ContainerStore.activate",
+            layer: "store",
+            targets: [TraceTarget(kind: "container", id: id)]
+        ) {
+            try preferences.update(id, for: Self.activeContainerKey)
+            activeContainerID = id
+        }
     }
 
     func add(_ creation: ContainerCreation) {
@@ -458,7 +554,8 @@ final class ContainerStore {
             let remaining = try legacyGuestMetadata.filter { $0 != id }
             try preferences.update(remaining.isEmpty ? nil : remaining, for: Self.legacyGuestMetadataKey)
         } catch {
-            AppDatabase.report(error)
+            Trace.recordError(error)
+            Self.logger.error("didRemoveLegacyGuestMetadata(\(id, privacy: .public)): \(error.diagnosticMessage, privacy: .public)")
         }
     }
 
@@ -467,74 +564,108 @@ final class ContainerStore {
     }
 
     func createBlank(name: String, user: String, kernel: ContainerKernel = .swipterm) async throws -> Container {
-        let metadata = ContainerMetadata(
-            name: name,
-            configuration: .linux(LinuxContainerConfiguration(kernel: kernel)),
-            installedAt: Date(),
-            defaultUser: user,
-            setupCompleted: true,
-            setup: nil
-        )
-        let container = Container(id: UUID().uuidString, metadata: metadata)
-        let root = Self.rootURL(for: container.id, platform: .linux)
-        try await Task.detached {
-            try await LinuxRootImageBuilder(root: root).finish()
-        }.value
-        try update(container)
-        containers.append(container)
-        return container
+        try await Trace.span(
+            "ContainerStore.createBlank",
+            layer: "store",
+            inputs: [
+                TraceAttribute("name", .string(name)),
+                TraceAttribute("user", .string(user)),
+                TraceAttribute("kernel", .string(kernel.cliName)),
+            ]
+        ) {
+            let metadata = ContainerMetadata(
+                name: name,
+                configuration: .linux(LinuxContainerConfiguration(kernel: kernel)),
+                installedAt: Date(),
+                defaultUser: user,
+                setupCompleted: true,
+                setup: nil
+            )
+            let container = Container(id: UUID().uuidString, metadata: metadata)
+            Trace.target("container", id: container.id, name: name)
+            let root = Self.rootURL(for: container.id, platform: .linux)
+            try await Task.detached {
+                try await LinuxRootImageBuilder(root: root).finish()
+            }.value
+            try update(container)
+            containers.append(container)
+            return container
+        }
     }
 
     func delete(_ container: Container) throws {
-        guard occupancy(of: container.id) == nil else {
-            throw ContainerError.busy(container.metadata.name)
-        }
-        let root = Self.rootURL(for: container.id, platform: container.metadata.platform)
-        let trash = try Self.moveToTrash(root)
-        do {
-            try discard(container.id)
-        } catch {
-            if let trash {
-                do {
-                    try FileManager.default.moveItem(at: trash, to: root)
-                } catch {
-                    AppDatabase.report(error)
-                }
+        try Trace.spanSync(
+            "ContainerStore.delete",
+            layer: "store",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            guard occupancy(of: container.id) == nil else {
+                Trace.decision("occupancy", outcome: "busy")
+                throw ContainerError.busy(container.metadata.name)
             }
-            throw error
+            let root = Self.rootURL(for: container.id, platform: container.metadata.platform)
+            let trash = try Self.moveToTrash(root)
+            do {
+                try discard(container.id)
+            } catch {
+                if let trash {
+                    do {
+                        try FileManager.default.moveItem(at: trash, to: root)
+                    } catch let restoreError {
+                        Trace.recordError(restoreError)
+                        Self.logger.error("restore trashed container \(container.id, privacy: .public): \(restoreError.diagnosticMessage, privacy: .public)")
+                    }
+                }
+                throw error
+            }
+            containers.removeAll { $0.id == container.id }
+            emptyTrash()
         }
-        containers.removeAll { $0.id == container.id }
-        emptyTrash()
     }
 
-    func export(_ container: Container, prepare: () async throws -> Void = {}) async throws -> URL {
-        guard occupancy(of: container.id) == nil else {
-            throw ContainerError.busy(container.metadata.name)
-        }
-        exportProgress[container.id] = 0
-        defer {
-            exportProgress[container.id] = nil
-        }
-        try await prepare()
-        try Task.checkCancellation()
-        try FileManager.default.createDirectory(at: Self.exportDirectoryURL, withIntermediateDirectories: true)
-        let archiveURL = Self.exportDirectoryURL.appendingPathComponent("\(container.metadata.name).tar.gz")
-        let id = container.id
-        let metadata = try JSONEncoder().encode(container.metadata)
-        let progress: @Sendable (Double) -> Void = { fraction in
-            Task { @MainActor in
-                if self.exportProgress[id] != nil {
-                    self.exportProgress[id] = fraction
+    func export(
+        _ container: Container,
+        prepare: () async throws -> Void = {},
+        onProgress: (@MainActor (Double) -> Void)? = nil
+    ) async throws -> URL {
+        try await Trace.span(
+            "ContainerStore.export",
+            layer: "store",
+            inputs: [TraceAttribute("platform", .string(container.metadata.platform.rawValue))],
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            guard occupancy(of: container.id) == nil else {
+                Trace.decision("occupancy", outcome: "busy")
+                throw ContainerError.busy(container.metadata.name)
+            }
+            exportProgress[container.id] = 0
+            defer {
+                exportProgress[container.id] = nil
+            }
+            try await prepare()
+            try Task.checkCancellation()
+            try FileManager.default.createDirectory(at: Self.exportDirectoryURL, withIntermediateDirectories: true)
+            let archiveURL = Self.exportDirectoryURL.appendingPathComponent("\(container.metadata.name)-\(UUID().uuidString.prefix(8)).tar.gz")
+            let id = container.id
+            let metadata = try JSONEncoder().encode(container.metadata)
+            let progress: @Sendable (Double) -> Void = { fraction in
+                Task { @MainActor in
+                    if self.exportProgress[id] != nil {
+                        self.exportProgress[id] = fraction
+                        onProgress?(fraction)
+                    }
                 }
             }
+            switch container.metadata.platform {
+            case .linux:
+                Trace.decision("export_backend", outcome: "linux_root_image")
+                try await LinuxRootImage.export(from: Self.rootURL(for: id, platform: .linux), to: archiveURL, adding: [Self.archiveMetadataPath: metadata], progress: progress)
+            case .macOS:
+                Trace.decision("export_backend", outcome: "macos_volume")
+                try await ContainerPlatform.requireMacOS().exportVolume(at: Self.rootURL(for: id, platform: .macOS), to: archiveURL, metadata: metadata, progress: progress)
+            }
+            return archiveURL
         }
-        switch container.metadata.platform {
-        case .linux:
-            try await LinuxRootImage.export(from: Self.rootURL(for: id, platform: .linux), to: archiveURL, adding: [Self.archiveMetadataPath: metadata], progress: progress)
-        case .macOS:
-            try await ContainerPlatform.requireMacOS().exportVolume(at: Self.rootURL(for: id, platform: .macOS), to: archiveURL, metadata: metadata, progress: progress)
-        }
-        return archiveURL
     }
 
     func convertToAPFS(
@@ -542,56 +673,64 @@ final class ContainerStore {
         prepare: () async throws -> Void = {},
         onProgress: (@MainActor (Double) -> Void)? = nil
     ) async throws {
-        guard container.metadata.macOSFileSystem == .fakefs else {
-            throw POSIXError(.ENOTSUP)
-        }
-        guard occupancy(of: container.id) == nil else {
-            throw ContainerError.busy(container.metadata.name)
-        }
-        let id = container.id
-        conversionProgress[id] = 0
-        defer {
-            conversionProgress[id] = nil
-        }
-        try await prepare()
-        try Task.checkCancellation()
-        let root = Self.rootURL(for: id, platform: .macOS)
-        let staging = root.deletingLastPathComponent().appendingPathComponent(Self.convertPrefix + id, isDirectory: false)
-        try Self.moveToTrash(staging)
-        let progress: @Sendable (Double) -> Void = { fraction in
-            Task { @MainActor in
-                if self.conversionProgress[id] != nil {
-                    self.conversionProgress[id] = fraction
-                    onProgress?(fraction)
+        try await Trace.span(
+            "ContainerStore.convertToAPFS",
+            layer: "store",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            guard container.metadata.macOSFileSystem == .fakefs else {
+                Trace.decision("filesystem", outcome: container.metadata.macOSFileSystem?.rawValue ?? "none")
+                throw POSIXError(.ENOTSUP)
+            }
+            guard occupancy(of: container.id) == nil else {
+                Trace.decision("occupancy", outcome: "busy")
+                throw ContainerError.busy(container.metadata.name)
+            }
+            let id = container.id
+            conversionProgress[id] = 0
+            defer {
+                conversionProgress[id] = nil
+            }
+            try await prepare()
+            try Task.checkCancellation()
+            let root = Self.rootURL(for: id, platform: .macOS)
+            let staging = root.deletingLastPathComponent().appendingPathComponent(Self.convertPrefix + id, isDirectory: false)
+            try Self.moveToTrash(staging)
+            let progress: @Sendable (Double) -> Void = { fraction in
+                Task { @MainActor in
+                    if self.conversionProgress[id] != nil {
+                        self.conversionProgress[id] = fraction
+                        onProgress?(fraction)
+                    }
                 }
             }
-        }
-        do {
-            try await ContainerPlatform.requireMacOS().convertVolumeToAPFS(at: root, to: staging, progress: progress)
-            try Task.checkCancellation()
-        } catch {
+            do {
+                try await ContainerPlatform.requireMacOS().convertVolumeToAPFS(at: root, to: staging, progress: progress)
+                try Task.checkCancellation()
+            } catch {
+                _ = try? Self.moveToTrash(staging)
+                emptyTrash()
+                throw error
+            }
+            guard renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, root.path, UInt32(RENAME_SWAP)) == 0 else {
+                let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                _ = try? Self.moveToTrash(staging)
+                emptyTrash()
+                throw error
+            }
+            var updated = container
+            updated.metadata.configuration = .macOS(fileSystem: .apfs)
+            do {
+                try update(updated)
+            } catch {
+                _ = renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, root.path, UInt32(RENAME_SWAP))
+                _ = try? Self.moveToTrash(staging)
+                emptyTrash()
+                throw error
+            }
             _ = try? Self.moveToTrash(staging)
             emptyTrash()
-            throw error
         }
-        guard renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, root.path, UInt32(RENAME_SWAP)) == 0 else {
-            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            _ = try? Self.moveToTrash(staging)
-            emptyTrash()
-            throw error
-        }
-        var updated = container
-        updated.metadata.configuration = .macOS(fileSystem: .apfs)
-        do {
-            try update(updated)
-        } catch {
-            _ = renameatx_np(AT_FDCWD, staging.path, AT_FDCWD, root.path, UInt32(RENAME_SWAP))
-            _ = try? Self.moveToTrash(staging)
-            emptyTrash()
-            throw error
-        }
-        _ = try? Self.moveToTrash(staging)
-        emptyTrash()
     }
 
     @concurrent
@@ -600,59 +739,92 @@ final class ContainerStore {
     }
 
     func readiness(of container: Container, linux: LinuxContainerConfiguration) async throws -> ContainerReadiness {
-        guard occupancy(of: container.id) == nil, container.id != activeContainerID else {
-            throw ContainerError.busy(container.metadata.name)
+        try await Trace.span(
+            "ContainerStore.readiness",
+            layer: "store",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            guard occupancy(of: container.id) == nil, container.id != activeContainerID else {
+                Trace.decision("occupancy", outcome: "busy_or_active")
+                throw ContainerError.busy(container.metadata.name)
+            }
+            let user = container.metadata.defaultUser
+            let kernel = linux.effectiveKernel
+            let readiness = try await Task.detached {
+                let root = Self.rootURL(for: container.id, platform: .linux)
+                let accounts = try LinuxRootImage.contents(of: "/etc/passwd", at: root).map { String(decoding: $0, as: UTF8.self) } ?? ""
+                return try ContainerReadiness(
+                    kernel: kernel,
+                    kernels: LinuxRootImage.installedKernels(at: root),
+                    hasInit: Self.hasSystemInit { try LinuxRootImage.contents(of: $0, at: root) },
+                    hasDefaultUser: accounts.split(separator: "\n").contains { $0.hasPrefix(user + ":") },
+                    release: Self.osRelease { try LinuxRootImage.contents(of: $0, at: root) }
+                )
+            }.value
+            Trace.decision("readiness", outcome: readiness.isReady ? "ready" : "not_ready", inputs: [
+                TraceAttribute("has_init", .bool(readiness.hasInit)),
+                TraceAttribute("has_default_user", .bool(readiness.hasDefaultUser)),
+                TraceAttribute("installed_kernels", .int(Int64(readiness.kernels.count))),
+            ])
+            return readiness
         }
-        let user = container.metadata.defaultUser
-        let kernel = linux.effectiveKernel
-        return try await Task.detached {
-            let root = Self.rootURL(for: container.id, platform: .linux)
-            let accounts = try LinuxRootImage.contents(of: "/etc/passwd", at: root).map { String(decoding: $0, as: UTF8.self) } ?? ""
-            return try ContainerReadiness(
-                kernel: kernel,
-                kernels: LinuxRootImage.installedKernels(at: root),
-                hasInit: Self.hasSystemInit { try LinuxRootImage.contents(of: $0, at: root) },
-                hasDefaultUser: accounts.split(separator: "\n").contains { $0.hasPrefix(user + ":") },
-                release: Self.osRelease { try LinuxRootImage.contents(of: $0, at: root) }
-            )
-        }.value
     }
 
     func mount(_ container: Container, at path: String, readOnly: Bool) async throws {
-        try await transition(container) {
-            if let attachment = attachments[container.id] {
-                guard attachment.mountPath == nil else {
-                    throw ContainerError.busy(container.metadata.name)
+        try await Trace.span(
+            "ContainerStore.mount",
+            layer: "store",
+            inputs: [
+                TraceAttribute("path", .string(path)),
+                TraceAttribute("read_only", .bool(readOnly)),
+            ],
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            try await transition(container) {
+                if let attachment = attachments[container.id] {
+                    guard attachment.mountPath == nil else {
+                        throw ContainerError.busy(container.metadata.name)
+                    }
+                    guard readOnly || !attachment.disk.isReadOnly else {
+                        throw ContainerError.readOnly(container.metadata.name)
+                    }
+                    Trace.decision("disk_attachment", outcome: "reused")
+                    try await attachment.disk.mount(at: path)
+                } else {
+                    Trace.decision("disk_attachment", outcome: "attached_new")
+                    let disk = try await attach(container.id, readOnly: readOnly)
+                    do {
+                        try await disk.mount(at: path)
+                    } catch {
+                        attachments[container.id] = nil
+                        try await Self.detach(disk, after: error)
+                        throw error
+                    }
                 }
-                guard readOnly || !attachment.disk.isReadOnly else {
-                    throw ContainerError.readOnly(container.metadata.name)
-                }
-                try await attachment.disk.mount(at: path)
-            } else {
-                let disk = try await attach(container.id, readOnly: readOnly)
-                do {
-                    try await disk.mount(at: path)
-                } catch {
-                    attachments[container.id] = nil
-                    try await Self.detach(disk, after: error)
-                    throw error
-                }
+                attachments[container.id]?.mountPath = path
             }
-            attachments[container.id]?.mountPath = path
         }
     }
 
     func unmount(_ container: Container) async throws {
-        try await transition(container) {
-            guard let attachment = attachments[container.id], let path = attachment.mountPath else {
-                throw ContainerError.notMounted(container.metadata.name)
-            }
-            if attachment.users == 0 {
-                try await attachment.disk.detach()
-                attachments[container.id] = nil
-            } else {
-                try await attachment.disk.unmount(at: path)
-                attachments[container.id]?.mountPath = nil
+        try await Trace.span(
+            "ContainerStore.unmount",
+            layer: "store",
+            targets: [TraceTarget(kind: "container", id: container.id, name: container.metadata.name)]
+        ) {
+            try await transition(container) {
+                guard let attachment = attachments[container.id], let path = attachment.mountPath else {
+                    throw ContainerError.notMounted(container.metadata.name)
+                }
+                if attachment.users == 0 {
+                    Trace.decision("disk_detach", outcome: "detached")
+                    try await attachment.disk.detach()
+                    attachments[container.id] = nil
+                } else {
+                    Trace.decision("disk_detach", outcome: "unmounted_still_entered")
+                    try await attachment.disk.unmount(at: path)
+                    attachments[container.id]?.mountPath = nil
+                }
             }
         }
     }
@@ -719,6 +891,10 @@ final class ContainerStore {
         attachments.removeAll()
     }
 
+    var hasEnteredContainers: Bool {
+        attachments.values.contains { $0.users > 0 } || !transitions.isEmpty
+    }
+
     func emptyTrash(after teardown: Task<Void, Never>? = nil) {
         let previous = pendingTrashRemoval
         pendingTrashRemoval = Task.detached(priority: .utility) {
@@ -731,7 +907,7 @@ final class ContainerStore {
                     }
                 }
             } catch {
-                AppDatabase.report(error)
+                Self.logger.error("emptyTrash: \(error.diagnosticMessage, privacy: .public)")
             }
         }
     }
@@ -933,10 +1109,7 @@ final class ContainerStore {
             } else if name.hasPrefix(convertPrefix) {
                 try moveToTrash(url)
             } else if !ids.contains(name), UUID(uuidString: name) != nil {
-                AppDatabase.report(CocoaError(.coderValueNotFound, userInfo: [
-                    NSFilePathErrorKey: url.path,
-                    NSDebugDescriptionErrorKey: "Missing container record for \(name)",
-                ]))
+                logger.error("Missing container record for \(name, privacy: .public) at \(url.path, privacy: .public)")
             }
         }
     }

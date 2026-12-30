@@ -160,18 +160,28 @@ struct ContainerImporterModifier: ViewModifier {
     @Binding var isPresented: Bool
     let onCreated: (ContainerCreation) -> Void
 
-    @Environment(ContainerSystem.self) private var system
+    @Environment(\.appServices) private var services
+    @Environment(ContainerStore.self) private var store
     @State private var alert: AlertState?
 
     func body(content: Content) -> some View {
         content
             .fileImporter(isPresented: $isPresented, allowedContentTypes: [.data]) { result in
-                do {
-                    if let creation = try system.create(.importArchive(result.get())) {
-                        onCreated(creation)
+                Task {
+                    do {
+                        let url = try result.get()
+                        let output = try await services.perform(
+                            ContainerImportOperation.self,
+                            input: .init(source: .hostURL(url), detach: true)
+                        )
+                        if case let .detached(snapshot) = output,
+                           let creation = store.creations.first(where: { $0.id == snapshot.id })
+                        {
+                            onCreated(creation)
+                        }
+                    } catch {
+                        alert = AlertState(String(localized: "Can’t Create Container"), errorMessage: error.diagnosticMessage)
                     }
-                } catch {
-                    alert = AlertState(String(localized: "Can’t Create Container"), errorMessage: error.diagnosticMessage)
                 }
             }
             .alert($alert)

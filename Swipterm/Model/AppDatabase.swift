@@ -41,6 +41,7 @@ nonisolated enum AppDatabase {
         }
         migrator.registerMigration("0.1.6", migrate: addContainerPlatform)
         migrator.registerMigration("0.2.4", migrate: addContainerFileSystem)
+        migrator.registerMigration("0.2.5", migrate: addContainerJobNameOverride)
         return migrator
     }()
 
@@ -137,6 +138,12 @@ nonisolated enum AppDatabase {
             sql: "UPDATE containers SET fileSystem = ? WHERE platform = ?",
             arguments: [MacOSFileSystem.fakefs.rawValue, ContainerPlatform.macOS.rawValue]
         )
+    }
+
+    private nonisolated static func addContainerJobNameOverride(_ db: Database) throws {
+        try db.alter(table: "container_jobs") { t in
+            t.add(column: "nameOverride", .text)
+        }
     }
 
     nonisolated static func legacyCatalogSource(_ source: Any) -> [String: Any]? {

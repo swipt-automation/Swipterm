@@ -26,44 +26,59 @@ extension ContainerCreation {
     }
 
     func buildLinux(_ metadata: ContainerMetadata, from source: Job.Source, at imageURL: URL, console: ConsoleBuffer) async throws {
-        let directory = imageURL.deletingLastPathComponent()
-        let content = try await fetchContent(from: source, into: directory, console: console)
-        let builder = try await extract(content, to: imageURL, console: console)
-        var metadata = metadata
-        var linux = metadata.linux!
-        try builder.prepareContainerTemplate()
-        let release = try ContainerStore.osRelease(read: builder.contents(of:))
-        let distribution = release?.distribution
-        try distribution?.prepareRoot(builder, metadata: metadata)
-        guard try distribution?.installsInit == true || ContainerStore.hasSystemInit(read: builder.contents(of:)) else {
-            throw Failure.missingInit
-        }
-        if linux.distributionID == nil {
-            linux.distributionID = distribution?.rawValue
-            metadata.configuration = .linux(linux)
-        }
-        if linux.effectiveKernel != .swipterm, try !Self.hasKernel(in: builder) {
-            switch distribution?.kernelSource ?? KernelSource.none {
-            case .host:
-                try await installKernel(distribution!, release: release!, into: builder, directory: directory, console: console)
-            case .container:
-                break
-            case .bundled, .none:
-                throw Failure.missingKernel
+        try await Trace.span("ContainerCreation.buildLinux", layer: "provisioning") {
+            let directory = imageURL.deletingLastPathComponent()
+            let content = try await fetchContent(from: source, into: directory, console: console)
+            switch content {
+            case .archive: Trace.decision("root_content", outcome: "rootfs_archive")
+            case .imageArchive: Trace.decision("root_content", outcome: "oci_image_archive")
+            case let .layers(layers): Trace.decision("root_content", outcome: "oci_layers", inputs: [TraceAttribute("count", .int(Int64(layers.count)))])
             }
+            let builder = try await extract(content, to: imageURL, console: console)
+            var metadata = metadata
+            var linux = metadata.linux!
+            try builder.prepareContainerTemplate()
+            let release = try ContainerStore.osRelease(read: builder.contents(of:))
+            let distribution = release?.distribution
+            Trace.decision("detected_distribution", outcome: distribution?.rawValue ?? "unknown")
+            try distribution?.prepareRoot(builder, metadata: metadata)
+            guard try distribution?.installsInit == true || ContainerStore.hasSystemInit(read: builder.contents(of:)) else {
+                throw Failure.missingInit
+            }
+            if linux.distributionID == nil {
+                linux.distributionID = distribution?.rawValue
+                metadata.configuration = .linux(linux)
+            }
+            if linux.effectiveKernel != .swipterm, try !Self.hasKernel(in: builder) {
+                switch distribution?.kernelSource ?? KernelSource.none {
+                case .host:
+                    Trace.decision("kernel_bootstrap", outcome: "host")
+                    try await installKernel(distribution!, release: release!, into: builder, directory: directory, console: console)
+                case .container:
+                    Trace.decision("kernel_bootstrap", outcome: "container_provisioner")
+                case .bundled, .none:
+                    Trace.decision("kernel_bootstrap", outcome: "missing")
+                    throw Failure.missingKernel
+                }
+            } else {
+                Trace.decision("kernel_bootstrap", outcome: linux.effectiveKernel == .swipterm ? "swipterm" : "present_in_image")
+            }
+            try await finish(builder, metadata: metadata, console: console)
         }
-        try await finish(builder, metadata: metadata, console: console)
     }
 
     func importLinux(_ archive: URL, at imageURL: URL, console: ConsoleBuffer) async throws {
-        let builder = try await extract(.archive(archive), to: imageURL, console: console)
-        guard let exported = try builder.contents(of: ContainerStore.archiveMetadataPath) else {
-            throw Failure.notContainer
+        try await Trace.span("ContainerCreation.importLinux", layer: "provisioning") {
+            let builder = try await extract(.archive(archive), to: imageURL, console: console)
+            guard let exported = try builder.contents(of: ContainerStore.archiveMetadataPath) else {
+                throw Failure.notContainer
+            }
+            var metadata = try JSONDecoder().decode(ContainerMetadata.self, from: exported)
+            guard metadata.platform == .linux, metadata.setupCompleted, metadata.setup == nil else { throw Failure.notContainer }
+            metadata = try validatedImportedMetadata(metadata)
+            try builder.remove(ContainerStore.archiveMetadataPath)
+            try await finish(builder, metadata: metadata, console: console)
         }
-        let metadata = try JSONDecoder().decode(ContainerMetadata.self, from: exported)
-        guard metadata.platform == .linux, metadata.setupCompleted, metadata.setup == nil else { throw Failure.notContainer }
-        try builder.remove(ContainerStore.archiveMetadataPath)
-        try await finish(builder, metadata: metadata, console: console)
     }
 
     func provisionLinux(_ metadata: inout ContainerMetadata, console: ConsoleBuffer) async throws {
@@ -89,12 +104,14 @@ extension ContainerCreation {
         )
 
         if let runtime = await system.runningRuntime() {
+            Trace.decision("provision_runtime", outcome: "attached_disk_on_running_runtime")
             try await store.withDisk(id: id, name: metadata.name) { disk in
                 try await initialize(on: runtime, request: request, release: release, interpreter: interpreter, console: console) {
                     try await disk.spawn($0, hostname: request.hostname)
                 }
             }
         } else {
+            Trace.decision("provision_runtime", outcome: "managed_auxiliary_runtime")
             console.appendStep(String(localized: "Starting Linux"))
             try await system.withManagedRuntime(root: root, hostname: metadata.name) { runtime in
                 try await runtime.waitReady(timeout: ContainerSystem.loginTimeout)

@@ -35,7 +35,7 @@ private struct BootFailureSheet: View {
 
     let failure: ContainerSystem.BootFailure
 
-    @Environment(ContainerSystem.self) private var system
+    @Environment(\.appServices) private var services
     @Environment(ContainerStore.self) private var store
 
     @State private var path: [Route] = []
@@ -46,6 +46,7 @@ private struct BootFailureSheet: View {
     @State private var navBarHeight: CGFloat = 56
     @State private var newContainerDraft = SetupDraft()
     @State private var isImportingContainer = false
+    @State private var alert: AlertState?
 
     private var title: Text {
         switch failure.platform {
@@ -90,7 +91,13 @@ private struct BootFailureSheet: View {
 
                     Section("Actions") {
                         Button {
-                            system.restart()
+                            Task {
+                                do {
+                                    _ = try await services.perform(RestartOperation.self, input: .init(wait: false))
+                                } catch {
+                                    alert = AlertState(String(localized: "Couldn’t Restart Container"), errorMessage: error.diagnosticMessage)
+                                }
+                            }
                         } label: {
                             Label("Retry", systemImage: "arrow.clockwise")
                         }
@@ -120,6 +127,7 @@ private struct BootFailureSheet: View {
                 .modifier(FormHeightReaderModifier(formHeight: $formHeight, navBarHeight: $navBarHeight))
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
+                .alert($alert)
                 .navigationDestinationCompat(for: Route.self, path: $path) { route in
                     WithPerceptionTracking {
                         switch route {
@@ -175,24 +183,22 @@ private struct BootRecoveryKernelsView: View {
     let kernels: [ContainerKernel]
     @State private var alert: AlertState?
 
-    @Environment(ContainerSystem.self) private var system
-    @Environment(ContainerStore.self) private var store
+    @Environment(\.appServices) private var services
 
     var body: some View {
         Form {
             ForEach(kernels, id: \.self) { kernel in
                 Button {
-                    if var container = store.activeContainer, var linux = container.metadata.linux, linux.effectiveKernel != kernel {
-                        linux.kernel = kernel
-                        container.metadata.configuration = .linux(linux)
+                    Task {
                         do {
-                            try store.update(container)
+                            _ = try await services.perform(
+                                ContainerKernelOperation.self,
+                                input: .init(reference: nil, selection: kernel, restartNow: true, wait: false)
+                            )
                         } catch {
                             alert = AlertState(String(localized: "Kernel"), errorMessage: error.diagnosticMessage)
-                            return
                         }
                     }
-                    system.restart(kernel: kernel)
                 } label: {
                     switch kernel {
                     case .swipterm:
@@ -218,18 +224,24 @@ private struct BootRecoveryContainersView: View {
     let onImport: () -> Void
     let onOpenCreation: (ContainerCreation) -> Void
 
-    @Environment(ContainerSystem.self) private var system
+    @Environment(\.appServices) private var services
     @Environment(ContainerStore.self) private var store
+    @State private var alert: AlertState?
 
     var body: some View {
         Form {
             ContainerListSection(onCreate: onCreate, onImport: onImport) { container in
                 WithPerceptionTracking {
                     Button {
-                        do {
-                            try system.activate(container)
-                        } catch {
-                            AppDatabase.report(error)
+                        Task {
+                            do {
+                                _ = try await services.perform(
+                                    ContainerSwitchOperation.self,
+                                    input: .init(reference: container.id, wait: false)
+                                )
+                            } catch {
+                                alert = AlertState(String(localized: "Couldn’t Switch Container"), errorMessage: error.diagnosticMessage)
+                            }
                         }
                     } label: {
                         Text(container.metadata.name)
@@ -247,6 +259,7 @@ private struct BootRecoveryContainersView: View {
         }
         .scrollContentMarginsCompat(.top, 0)
         .scrollBounceBasedOnSizeCompat()
+        .alert($alert)
         .navigationTitle("Other Containers")
         .navigationBarTitleDisplayMode(.inline)
     }
