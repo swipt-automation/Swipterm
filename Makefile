@@ -107,11 +107,8 @@ swipterm:
 
 build/swipterm: swipterm
 
-screenshots_ios:
-	go run ./internal/cmd/screenshots $(SCREENSHOT_FLAGS)
-
 fmt:
 	swiftformat Swipterm USBHelper CommandLineTool
 	go fmt ./...
 
-.PHONY: $(XCODE_TARGETS) swipterm nightly build_nightly upload screenshots_ios fmt
+.PHONY: $(XCODE_TARGETS) swipterm nightly build_nightly upload fmt

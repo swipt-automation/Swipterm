@@ -244,19 +244,6 @@ final class LinuxDistributionCatalogStore {
 
     @PerceptionIgnored private var tasks: [LinuxDistributionCatalogSource: Task<Void, Never>] = [:]
 
-    private let fetchReleases: (LinuxDistributionCatalogSource) async throws -> [LinuxDistribution: [LinuxReleaseImage]]
-
-    init() {
-        #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-            let releases = [LinuxDistribution.alpine: [StoreScreenshot.alpineRelease]]
-            fetchReleases = { _ in releases }
-            releasesByDistribution = releases
-            loadStates = Dictionary(uniqueKeysWithValues: LinuxDistributionCatalogSource.allCases.map { ($0, .loaded) })
-        #else
-            fetchReleases = LinuxDistributionCatalogClient.fetchReleases
-        #endif
-    }
-
     func releases(for distribution: LinuxDistribution) -> [LinuxReleaseImage] {
         releasesByDistribution[distribution] ?? []
     }
@@ -280,7 +267,7 @@ final class LinuxDistributionCatalogStore {
         loadStates[source] = .loading
         let task = Task {
             do {
-                let releases = try await fetchReleases(source)
+                let releases = try await LinuxDistributionCatalogClient.fetchReleases(source)
                 for distribution in LinuxDistribution.allCases where distribution.catalogSource == source {
                     releasesByDistribution[distribution] = releases[distribution]
                 }

@@ -121,12 +121,8 @@ final class ContainerSystem {
         network = NetworkMonitor(store: portForwarding)
         usbStore = usb
         self.usb = try USBMonitor(store: usb)
-        #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-            state = StoreScreenshot.current == .setup ? .setup : .running
-        #else
-            isInBackground = UIApplication.shared.applicationState == .background
-            observeApplicationLifecycle()
-        #endif
+        isInBackground = UIApplication.shared.applicationState == .background
+        observeApplicationLifecycle()
     }
 
     func reclaimMemory() {
@@ -209,47 +205,40 @@ final class ContainerSystem {
         }
     }
 
-    #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-        func create(_: ContainerCreation.Request) throws -> ContainerCreation? {
-            state = .running
-            return nil
-        }
-    #else
-        func bootstrap(jobs: [ContainerCreation.Job]) {
-            #if DEBUG || SIDELOAD
-                if UnsandboxedPlatform.isActive {
-                    UnsandboxedPlatform.allowNetworkAccess()
-                } else {
-                    URLSession.shared.dataTask(with: URL(string: "https://captive.apple.com")!) { _, _, _ in }.resume()
-                }
-            #else
+    func bootstrap(jobs: [ContainerCreation.Job]) {
+        #if DEBUG || SIDELOAD
+            if UnsandboxedPlatform.isActive {
+                UnsandboxedPlatform.allowNetworkAccess()
+            } else {
                 URLSession.shared.dataTask(with: URL(string: "https://captive.apple.com")!) { _, _, _ in }.resume()
-            #endif
+            }
+        #else
+            URLSession.shared.dataTask(with: URL(string: "https://captive.apple.com")!) { _, _, _ in }.resume()
+        #endif
 
-            isInBackground = UIApplication.shared.applicationState == .background
-            let generation = beginOperation()
-            activeTask = Task {
-                guard self.generation == generation else { return }
-                for job in jobs {
-                    let creation = ContainerCreation(job: job, name: job.metadata?.name ?? job.source!.displayName, store: store, system: self)
-                    store.add(creation)
-                    creation.start()
-                }
-                if let container = store.activeContainer {
-                    await bootInstalledRoot(container, generation: generation)
-                } else {
-                    state = .setup
-                }
+        isInBackground = UIApplication.shared.applicationState == .background
+        let generation = beginOperation()
+        activeTask = Task {
+            guard self.generation == generation else { return }
+            for job in jobs {
+                let creation = ContainerCreation(job: job, name: job.metadata?.name ?? job.source!.displayName, store: store, system: self)
+                store.add(creation)
+                creation.start()
+            }
+            if let container = store.activeContainer {
+                await bootInstalledRoot(container, generation: generation)
+            } else {
+                state = .setup
             }
         }
+    }
 
-        func create(_ request: ContainerCreation.Request) throws -> ContainerCreation? {
-            let creation = try ContainerCreation(request: request, store: store, system: self)
-            store.add(creation)
-            creation.start()
-            return creation
-        }
-    #endif
+    func create(_ request: ContainerCreation.Request) throws -> ContainerCreation {
+        let creation = try ContainerCreation(request: request, store: store, system: self)
+        store.add(creation)
+        creation.start()
+        return creation
+    }
 
     func restart(kernel: ContainerKernel? = nil) {
         Trace.decision("system_restart", outcome: store.activeContainer?.metadata.name ?? "no_active_container", inputs: [
@@ -489,13 +478,11 @@ final class ContainerSystem {
     }
 
     func guestActivityDidChange() {
-        #if !SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator)
-            location.updateContainerActive(
-                state.runsGuest
-                    || store.creations.contains { $0.state == .running }
-                    || !store.conversionProgress.isEmpty
-            )
-        #endif
+        location.updateContainerActive(
+            state.runsGuest
+                || store.creations.contains { $0.state == .running }
+                || !store.conversionProgress.isEmpty
+        )
         #if DEBUG || SIDELOAD
             UnsandboxedPlatform.removeMemoryLimit()
         #endif

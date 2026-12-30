@@ -169,10 +169,6 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
     let isRunning: Bool
     let onOpenSettings: () -> Void
 
-    #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-        @Environment(StoreScreenshotLocalization.self) private var screenshotLocalization
-    #endif
-
     func makeCoordinator() -> Coordinator {
         Coordinator(splitState: splitState)
     }
@@ -202,9 +198,6 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
                 onManageShortcuts: { presentSheet(.shortcuts) }
             )
             .environment(\.appServices, services)
-            #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                .modifier(StoreScreenshotLocaleModifier(localization: screenshotLocalization))
-            #endif
         )
         primaryHosting.view.backgroundColor = .clear
         if #available(iOS 16.4, *) {
@@ -220,9 +213,6 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
                 onOpenSettings: onOpenSettings
             )
             .environment(\.appServices, services)
-            #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                .modifier(StoreScreenshotLocaleModifier(localization: screenshotLocalization))
-            #endif
         )
 
         coordinator.splitViewController = splitViewController
@@ -248,13 +238,6 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
 
     func updateUIViewController(_: UIViewController, context: Context) {
         let splitViewController = context.coordinator.splitViewController!
-        #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-            let isRTL = context.environment.layoutDirection == .rightToLeft
-            splitViewController.view.semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
-            if #available(iOS 17, *) {
-                splitViewController.traitOverrides.layoutDirection = isRTL ? .rightToLeft : .leftToRight
-            }
-        #endif
         applyLayoutBehavior(to: splitViewController, coordinator: context.coordinator)
         applyRunningState(to: splitViewController)
     }

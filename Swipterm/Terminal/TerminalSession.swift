@@ -297,15 +297,7 @@ final class TerminalSession: Identifiable {
         let inMemorySession = inMemorySession
         let headless = headless
         startTask = Task {
-            #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                let screen = Data(StoreScreenshot.loginScreen.utf8)
-                headless.receive(screen)
-                inMemorySession.receive(screen)
-                phase = .running
-                hasVisibleOutput = true
-            #else
-                try await start(inMemorySession: inMemorySession, headless: headless)
-            #endif
+            try await start(inMemorySession: inMemorySession, headless: headless)
         }
     }
 
@@ -743,21 +735,13 @@ enum TerminalAppearance {
     }
 
     static func fontConfiguration(_ settings: AppSettings) -> TerminalConfiguration {
-        #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-            let size = ProcessInfo.processInfo.environment["SWIPTERM_SCREENSHOT_FONT_SIZE"].flatMap(Float.init) ?? Float(settings.fontSize)
-        #else
-            let size = Float(settings.fontSize)
-        #endif
+        let size = Float(settings.fontSize)
         let family = settings.fontFamily
         return TerminalConfiguration { builder in
             if !family.isEmpty {
                 builder.withFontFamily(family)
             }
             builder.withFontSize(size)
-            #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                builder.withCursorStyle(.block)
-                builder.withCursorStyleBlink(false)
-            #endif
         }
     }
 }

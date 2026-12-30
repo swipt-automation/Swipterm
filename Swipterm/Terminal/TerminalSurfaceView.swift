@@ -30,7 +30,6 @@ struct TerminalSurfaceView: View {
     private let delegate: TerminalExtras?
     private let pasteStaging: HostPasteStaging?
     private let onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
-    private let isSessionSurface: Bool
     let isActive: Bool
     let isVisible: Bool
 
@@ -47,7 +46,6 @@ struct TerminalSurfaceView: View {
         delegate = nil
         pasteStaging = nil
         onCommandKey = nil
-        isSessionSurface = false
         self.isActive = isActive
         self.isVisible = isVisible
     }
@@ -63,7 +61,6 @@ struct TerminalSurfaceView: View {
         delegate = session.extras
         pasteStaging = session.services.pasteStaging
         self.onCommandKey = onCommandKey
-        isSessionSurface = true
         self.isActive = isActive
         self.isVisible = isVisible
     }
@@ -75,7 +72,6 @@ struct TerminalSurfaceView: View {
             delegate: delegate,
             pasteStaging: pasteStaging,
             onCommandKey: onCommandKey,
-            isSessionSurface: isSessionSurface,
             isActive: isActive,
             isVisible: isVisible
         )
@@ -94,7 +90,6 @@ struct TerminalSurfaceView: View {
         let delegate: TerminalExtras?
         let pasteStaging: HostPasteStaging?
         let onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
-        let isSessionSurface: Bool
         let isActive: Bool
         let isVisible: Bool
 
@@ -105,8 +100,7 @@ struct TerminalSurfaceView: View {
                 state: state,
                 delegate: delegate,
                 pasteStaging: pasteStaging,
-                onCommandKey: onCommandKey,
-                isSessionSurface: isSessionSurface
+                onCommandKey: onCommandKey
             )
             return host
         }
@@ -117,8 +111,7 @@ struct TerminalSurfaceView: View {
                 state: state,
                 delegate: delegate,
                 pasteStaging: pasteStaging,
-                onCommandKey: onCommandKey,
-                isSessionSurface: isSessionSurface
+                onCommandKey: onCommandKey
             )
             surfaceView.setSurfaceVisible(isVisible)
             surfaceView.syncFocus(isActive: isActive && isVisible)
@@ -149,8 +142,7 @@ struct TerminalSurfaceView: View {
             state: TerminalViewState,
             delegate: TerminalExtras?,
             pasteStaging: HostPasteStaging?,
-            onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?,
-            isSessionSurface: Bool
+            onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
         ) -> SurfaceView {
             if let external {
                 attach(external)
@@ -161,12 +153,6 @@ struct TerminalSurfaceView: View {
                 surface = existing
             } else {
                 let created = SurfaceView(state: state, delegate: delegate!)
-                #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                    if isSessionSurface {
-                        created.accessibilityIdentifier = "store-screenshot-terminal"
-                        created.isAccessibilityElement = true
-                    }
-                #endif
                 ownedSurface = created
                 surface = created
             }

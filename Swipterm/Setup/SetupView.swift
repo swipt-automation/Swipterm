@@ -57,9 +57,6 @@ struct SetupView: View {
                             .multilineTextAlignment(.trailing)
                             .disableAutocorrection(true)
                             .textInputAutocapitalization(.never)
-                        #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                            .accessibilityIdentifier("store-screenshot-setup")
-                        #endif
                     }
 
                     if ContainerPlatform.available.count > 1 {

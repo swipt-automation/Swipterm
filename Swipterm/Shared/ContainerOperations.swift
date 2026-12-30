@@ -1631,28 +1631,9 @@ nonisolated struct ContainerCreateOperation: AppOperation {
         input: Input,
         context: OperationContext
     ) async throws -> Output {
-        let created = try await MainActor.run {
-            try context.services.system.create(request).map { ($0, $0.name) }
-        }
-        guard let (creation, creationName) = created else {
-            let fallback = ContainerSummarySnapshot(
-                id: UUID().uuidString.lowercased(),
-                shortID: "00000000",
-                name: input.name,
-                platform: input.platform.rawValue,
-                distribution: nil,
-                fileSystem: nil,
-                kernel: nil,
-                defaultUser: input.user ?? "root",
-                installedAt: Date(),
-                isActive: true,
-                status: "active",
-                mountPath: nil,
-                isReadOnlyMount: nil,
-                needsFileSystemMigration: false,
-                dataSizeBytes: nil
-            )
-            return .created(fallback)
+        let (creation, creationName) = try await MainActor.run {
+            let creation = try context.services.system.create(request)
+            return (creation, creation.name)
         }
         context.target("container_creation", id: creation.id, name: creationName)
 
@@ -1819,11 +1800,9 @@ nonisolated struct ContainerImportOperation: AppOperation {
             }
         }
 
-        let created = try await MainActor.run {
-            try context.services.system.create(.importArchive(archiveURL, nameOverride: input.nameOverride)).map { ($0, $0.name) }
-        }
-        guard let (creation, creationName) = created else {
-            throw OperationError(.invalidState, "container import is unavailable in screenshot mode")
+        let (creation, creationName) = try await MainActor.run {
+            let creation = try context.services.system.create(.importArchive(archiveURL, nameOverride: input.nameOverride))
+            return (creation, creation.name)
         }
         context.target("container_creation", id: creation.id, name: creationName)
 

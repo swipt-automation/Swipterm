@@ -172,21 +172,19 @@ final class AppServices {
         case .host: .host
         }
         do {
-            #if !SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator)
-                let first = invocation.arguments.first
-                let allowsUnbootstrapped = first == nil
-                    || first == "-h"
-                    || first == "--help"
-                    || first == "help"
-                    || first == "__complete"
-                    || first == "completion"
-                    || first == "trace"
-                if allowsUnbootstrapped {
-                    try? await bootstrap()
-                } else {
-                    try await bootstrap()
-                }
-            #endif
+            let first = invocation.arguments.first
+            let allowsUnbootstrapped = first == nil
+                || first == "-h"
+                || first == "--help"
+                || first == "help"
+                || first == "__complete"
+                || first == "completion"
+                || first == "trace"
+            if allowsUnbootstrapped {
+                try? await bootstrap()
+            } else {
+                try await bootstrap()
+            }
             let dispatcher = await MainActor.run { commands(caller: caller) }
             return try await dispatcher.run(invocation)
         } catch POSIXError.EPIPE {
@@ -196,30 +194,28 @@ final class AppServices {
         }
     }
 
-    #if !SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator)
-        private var bootstrapping: Task<Void, any Error>?
+    private var bootstrapping: Task<Void, any Error>?
 
-        func bootstrap() async throws {
-            if let bootstrapping {
-                return try await bootstrapping.value
-            }
-            let task = Task {
-                async let jobs = containers.load()
-                #if DEBUG || SIDELOAD
-                    system.onWillBoot = jit.willBoot
-                    await certificates.refresh()
-                #endif
-                try? await fonts.bootstrap()
-                try await system.bootstrap(jobs: jobs)
-                await system.waitWhile { system.state == .checking }
-            }
-            bootstrapping = task
-            do {
-                try await task.value
-            } catch {
-                bootstrapping = nil
-                throw error
-            }
+    func bootstrap() async throws {
+        if let bootstrapping {
+            return try await bootstrapping.value
         }
-    #endif
+        let task = Task {
+            async let jobs = containers.load()
+            #if DEBUG || SIDELOAD
+                system.onWillBoot = jit.willBoot
+                await certificates.refresh()
+            #endif
+            try? await fonts.bootstrap()
+            try await system.bootstrap(jobs: jobs)
+            await system.waitWhile { system.state == .checking }
+        }
+        bootstrapping = task
+        do {
+            try await task.value
+        } catch {
+            bootstrapping = nil
+            throw error
+        }
+    }
 }

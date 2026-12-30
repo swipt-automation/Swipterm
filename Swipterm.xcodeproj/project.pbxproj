@@ -40,13 +40,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		5D0000000000000000000801 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 5D0000000000000000000001 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5D0000000000000000000501;
-			remoteInfo = Swipterm;
-		};
 		5D0000000000000000000803 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 5D0000000000000000000001 /* Project object */;
@@ -101,7 +94,6 @@
 
 /* Begin PBXFileReference section */
 		5D0000000000000000000101 /* Swipterm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Swipterm.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		5D0000000000000000000102 /* SwiptermScreenshotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SwiptermScreenshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0000000000000000000103 /* usb-helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "usb-helper"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0000000000000000000104 /* swipterm-cli */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "swipterm-cli"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0000000000000000000105 /* DarwinWorker.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DarwinWorker.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -151,11 +143,6 @@
 			path = Swipterm;
 			sourceTree = "<group>";
 		};
-		5D0000000000000000000302 /* SwiptermScreenshotTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SwiptermScreenshotTests;
-			sourceTree = "<group>";
-		};
 		5D0000000000000000000303 /* USBHelper */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = USBHelper;
@@ -194,13 +181,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5D0000000000000000000405 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5D0000000000000000000408 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -231,7 +211,6 @@
 			isa = PBXGroup;
 			children = (
 				5D0000000000000000000301 /* Swipterm */,
-				5D0000000000000000000302 /* SwiptermScreenshotTests */,
 				5D0000000000000000000303 /* USBHelper */,
 				5D0000000000000000000304 /* CommandLineTool */,
 				5D0000000000000000000305 /* DarwinWorker */,
@@ -246,7 +225,6 @@
 			isa = PBXGroup;
 			children = (
 				5D0000000000000000000101 /* Swipterm.app */,
-				5D0000000000000000000102 /* SwiptermScreenshotTests.xctest */,
 				5D0000000000000000000103 /* usb-helper */,
 				5D0000000000000000000104 /* swipterm-cli */,
 				5D0000000000000000000105 /* DarwinWorker.appex */,
@@ -290,27 +268,6 @@
 			productName = Swipterm;
 			productReference = 5D0000000000000000000101 /* Swipterm.app */;
 			productType = "com.apple.product-type.application";
-		};
-		5D0000000000000000000502 /* SwiptermScreenshotTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 5D0000000000000000000703 /* Build configuration list for PBXNativeTarget "SwiptermScreenshotTests" */;
-			buildPhases = (
-				5D0000000000000000000404 /* Sources */,
-				5D0000000000000000000405 /* Frameworks */,
-				5D0000000000000000000406 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				5D0000000000000000000802 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				5D0000000000000000000302 /* SwiptermScreenshotTests */,
-			);
-			name = SwiptermScreenshotTests;
-			productName = SwiptermScreenshotTests;
-			productReference = 5D0000000000000000000102 /* SwiptermScreenshotTests.xctest */;
-			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		5D0000000000000000000503 /* USBHelper */ = {
 			isa = PBXNativeTarget;
@@ -388,10 +345,6 @@
 				TargetAttributes = {
 					5D0000000000000000000501 = {
 						CreatedOnToolsVersion = 27.2;
-					};
-					5D0000000000000000000502 = {
-						CreatedOnToolsVersion = 27.2;
-						TestTargetID = 5D0000000000000000000501;
 					};
 					5D0000000000000000000503 = {
 						CreatedOnToolsVersion = 27.2;
@@ -481,7 +434,6 @@
 			projectRoot = "";
 			targets = (
 				5D0000000000000000000501 /* Swipterm */,
-				5D0000000000000000000502 /* SwiptermScreenshotTests */,
 				5D0000000000000000000503 /* USBHelper */,
 				5D0000000000000000000504 /* CommandLineTool */,
 				5D0000000000000000000505 /* DarwinWorker */,
@@ -496,13 +448,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				5D0000000000000000000211 /* XcodeAccounts.gz in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5D0000000000000000000406 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -540,13 +485,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5D0000000000000000000404 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5D0000000000000000000407 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -571,11 +509,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		5D0000000000000000000802 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5D0000000000000000000501 /* Swipterm */;
-			targetProxy = 5D0000000000000000000801 /* PBXContainerItemProxy */;
-		};
 		5D0000000000000000000804 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 5D0000000000000000000505 /* DarwinWorker */;
@@ -825,38 +758,6 @@
 			};
 			name = Release;
 		};
-		5D0000000000000000000605 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = P8XK3KHB48;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.nekohasekai.swipterm.screenshots;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Swipterm;
-			};
-			name = Debug;
-		};
-		5D0000000000000000000606 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = P8XK3KHB48;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.nekohasekai.swipterm.screenshots;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Swipterm;
-			};
-			name = Release;
-		};
 		5D0000000000000000000607 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1008,15 +909,6 @@
 			buildConfigurations = (
 				5D0000000000000000000603 /* Debug */,
 				5D0000000000000000000604 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		5D0000000000000000000703 /* Build configuration list for PBXNativeTarget "SwiptermScreenshotTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				5D0000000000000000000605 /* Debug */,
-				5D0000000000000000000606 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -29,21 +29,15 @@ struct SwiptermApp: App {
                 }
                 .id(startupAttempt)
             case let .success(services):
-                Group {
-                    #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                        StoreScreenshotBatch { ContentView(services: services) }
-                    #else
-                        ContentView(services: services)
-                    #endif
-                }
-                .environment(\.appServices, services)
-                .environment(services.system)
-                .environment(services.containers)
-                .environment(services.powerUsage)
-                .environment(services.settings)
-                .environment(services.catalog)
-                .environment(services.fonts)
-                .environment(services.location)
+                ContentView(services: services)
+                    .environment(\.appServices, services)
+                    .environment(services.system)
+                    .environment(services.containers)
+                    .environment(services.powerUsage)
+                    .environment(services.settings)
+                    .environment(services.catalog)
+                    .environment(services.fonts)
+                    .environment(services.location)
                 #if DEBUG || SIDELOAD
                     .environment(services.jit)
                     .environment(services.certificates)
@@ -92,10 +86,6 @@ private struct ContentView: View {
     @State private var browser = OpenURLPromptModifier.Browser()
     @State private var startupAlert: AlertState?
     @State private var attempt = 0
-
-    #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-        @Environment(\.locale) private var screenshotLocale
-    #endif
 
     private var isModalPresented: Bool {
         if case .failed = services.system.state { return true }
@@ -146,9 +136,6 @@ private struct ContentView: View {
                         }
                     }
                     .id(creation?.id)
-                    #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-                        .id(screenshotLocale)
-                    #endif
                 case .booting, .running, .shuttingDown, .halted, .failed:
                     TerminalContainerView(
                         sessionManager: sessionManager,
@@ -201,7 +188,6 @@ private struct ContentView: View {
                     break
                 }
             }
-            #if !SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator)
             .alert($startupAlert)
             .task(id: attempt) {
                 system.onWillShutdown = {
@@ -213,8 +199,7 @@ private struct ContentView: View {
                     startupAlert = .startupFailure(error) { attempt += 1 }
                 }
             }
-            #endif
-            #if (DEBUG || SIDELOAD) && (!SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator))
+            #if DEBUG || SIDELOAD
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 services.jit.didBecomeActive()
                 Task { await services.devices.identifySelfDevice() }
@@ -222,8 +207,6 @@ private struct ContentView: View {
                     Task { await services.certificates.refresh() }
                 }
             }
-            #endif
-            #if DEBUG || SIDELOAD
             .modifier(CertificateImportFailureModifier(isEnabled: activeSheet == nil && !hasFailed))
             .modifier(JITAlertModifier(isEnabled: activeSheet == nil && !hasFailed))
             .onOpenURL { url in

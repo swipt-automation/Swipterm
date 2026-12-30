@@ -260,7 +260,7 @@ func findInstalledSwiptermBundle(ctx context.Context, deviceIdentifier string) (
 		if !swiptermBundlePattern.MatchString(id) {
 			continue
 		}
-		if strings.HasSuffix(id, ".darwin-worker") || strings.HasSuffix(id, ".screenshots") {
+		if strings.HasSuffix(id, ".darwin-worker") {
 			continue
 		}
 		candidates = append(candidates, id)
