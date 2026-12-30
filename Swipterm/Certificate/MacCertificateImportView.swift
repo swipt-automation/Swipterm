@@ -10,7 +10,7 @@
             case password
         }
 
-        @Environment(DeveloperCertificateStore.self) private var store
+        @Environment(\.appServices) private var services
         @Environment(\.dismiss) private var dismiss
 
         @State private var discovery = MacDiscovery()
@@ -23,8 +23,8 @@
 
         private var isImporting: Bool { task != nil }
 
-        private var parsedEndpoint: Endpoint? {
-            Endpoint(parsing: host)
+        private var parsedEndpoint: MacSSHEndpoint? {
+            MacSSHEndpoint(parsing: host)
         }
 
         private var effectiveUsername: String {
@@ -192,104 +192,30 @@
         }
 
         private func startImport() {
-            guard canImport, let endpoint = parsedEndpoint else { return }
+            guard canImport else { return }
+            let enteredHost = host
             let resolvedUsername = effectiveUsername
             let enteredPassword = password
             focusedField = nil
             task = Task {
                 defer { task = nil }
                 do {
-                    guard !AppSigning.requiredCertificateSHA1s.isEmpty else {
-                        throw DeveloperCertificate.Failure.incompatible
-                    }
-                    let imported = try await MacCertificateImport.fetch(
-                        host: endpoint.host,
-                        port: endpoint.port,
-                        username: resolvedUsername,
-                        password: enteredPassword,
-                        teamIdentifier: AppSigning.teamIdentifier,
-                        preferredSHA1Fingerprints: AppSigning.requiredCertificateSHA1s
+                    _ = try await services.perform(
+                        CertificateImportMacOperation.self,
+                        input: .init(host: enteredHost, username: resolvedUsername, password: enteredPassword),
+                        prompt: NonInteractivePromptChannel()
                     )
                     guard !Task.isCancelled else { return }
-                    try await store.saveImportedCertificate(imported.pkcs12, password: imported.password)
                     dismiss()
                 } catch is CancellationError {
                     return
                 } catch {
                     alert = AlertState(
                         String(localized: "Couldn’t Import Developer Certificate"),
-                        errorMessage: Self.describe(error)
+                        errorMessage: error.diagnosticMessage
                     )
                 }
             }
-        }
-
-        private static func describe(_ error: Error) -> String {
-            switch error {
-            case MacCertificateError.certificateNotFound:
-                if let teamIdentifier = AppSigning.teamIdentifier {
-                    String(localized: "No matching developer certificate for team \(teamIdentifier) was found on this Mac.")
-                } else {
-                    String(localized: "No matching developer certificate was found on this Mac.")
-                }
-            case MacCertificateError.keychainLocked:
-                String(localized: "The keychain on this Mac couldn’t be unlocked.")
-            default:
-                error.diagnosticMessage
-            }
-        }
-    }
-
-    private struct Endpoint {
-        let username: String?
-        let host: String
-        let port: UInt16
-
-        var displayAddress: String {
-            port == 22 ? host : "\(host):\(port)"
-        }
-
-        init?(parsing raw: String) {
-            var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !value.isEmpty else { return nil }
-            if let schemeEnd = value.range(of: "://") {
-                guard value[..<schemeEnd.lowerBound].lowercased() == "ssh" else { return nil }
-                value = String(value[schemeEnd.upperBound...])
-            }
-            if let slash = value.firstIndex(of: "/") {
-                value = String(value[..<slash])
-            }
-            var parsedUser: String?
-            if let at = value.lastIndex(of: "@") {
-                let user = String(value[..<at]).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !user.isEmpty { parsedUser = user }
-                value = String(value[value.index(after: at)...])
-            }
-            guard !value.isEmpty else { return nil }
-            let parsedHost: String
-            var parsedPort: UInt16 = 22
-            if value.hasPrefix("[") {
-                guard let closing = value.firstIndex(of: "]") else { return nil }
-                parsedHost = String(value[value.index(after: value.startIndex) ..< closing])
-                let remainder = value[value.index(after: closing)...]
-                if !remainder.isEmpty {
-                    guard remainder.hasPrefix(":"),
-                          let port = UInt16(remainder.dropFirst()),
-                          port != 0
-                    else { return nil }
-                    parsedPort = port
-                }
-            } else if let colon = value.lastIndex(of: ":"), value.firstIndex(of: ":") == colon {
-                parsedHost = String(value[..<colon])
-                guard let port = UInt16(value[value.index(after: colon)...]), port != 0 else { return nil }
-                parsedPort = port
-            } else {
-                parsedHost = value
-            }
-            guard !parsedHost.isEmpty, !parsedHost.contains(where: \.isWhitespace) else { return nil }
-            username = parsedUser
-            host = parsedHost
-            port = parsedPort
         }
     }
 #endif

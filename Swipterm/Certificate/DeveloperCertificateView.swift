@@ -25,8 +25,11 @@
 
     struct DeveloperCertificateView: View {
         @Environment(DeveloperCertificateStore.self) private var store
+        @Environment(\.appServices) private var services
 
         @State private var isReimporting = false
+        @State private var confirmingClear = false
+        @State private var alert: AlertState?
 
         var body: some View {
             WithPerceptionTracking {
@@ -39,12 +42,37 @@
                                 Text("Reimport…")
                                     .frame(maxWidth: .infinity)
                             }
+                            Button(role: .destructive) {
+                                confirmingClear = true
+                            } label: {
+                                Text("Remove")
+                                    .frame(maxWidth: .infinity)
+                            }
                         }
                         .navigationDestinationCompat(isPresented: $isReimporting) {
                             DeveloperCertificateSetupView {
                                 isReimporting = false
                             }
                         }
+                        .confirmationDialog(
+                            "Remove Developer Certificate?",
+                            isPresented: $confirmingClear,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Remove", role: .destructive) {
+                                Task {
+                                    do {
+                                        _ = try await services.perform(CertificateClearOperation.self)
+                                    } catch {
+                                        alert = AlertState(
+                                            String(localized: "Couldn’t Remove Developer Certificate"),
+                                            errorMessage: error.diagnosticMessage
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        .alert($alert)
                     } else {
                         DeveloperCertificateSetupView()
                     }
@@ -57,11 +85,13 @@
         var onImported: (() -> Void)?
 
         @Environment(DeveloperCertificateStore.self) private var store
+        @Environment(\.appServices) private var services
         @State private var isPresentingFileImporter = false
         @State private var isPresentingMacImporter = false
         @State private var revisionBeforeMacSheet: Int?
         @State private var isPresentingPassword = false
         @State private var pendingFile = Data()
+        @State private var alert: AlertState?
 
         var body: some View {
             WithPerceptionTracking {
@@ -73,7 +103,7 @@
                             .frame(maxWidth: .infinity)
                     }
                     if store.canImportFromSideStore {
-                        Button(action: store.importFromSideStore) {
+                        Button(action: importFromSideStore) {
                             Text("Import from SideStore")
                                 .frame(maxWidth: .infinity)
                         }
@@ -92,17 +122,49 @@
                         pendingFile = try url.withSecurityScopedAccess { try Data(contentsOf: url) }
                         isPresentingPassword = true
                     } catch {
-                        store.importFailure = error.diagnosticMessage
+                        alert = AlertState(
+                            String(localized: "Couldn’t Import Developer Certificate"),
+                            errorMessage: error.diagnosticMessage
+                        )
                     }
                 }
                 .sheet(isPresented: $isPresentingMacImporter, onDismiss: { revisionBeforeMacSheet = nil }) {
                     MacCertificateImportView()
                 }
                 .valueAlert(String(localized: "Password"), isPresented: $isPresentingPassword) { password in
-                    store.importCertificate(pendingFile, password: password)
+                    let data = pendingFile
+                    pendingFile = Data()
+                    Task {
+                        do {
+                            _ = try await services.perform(
+                                CertificateImportFileOperation.self,
+                                input: .init(filePath: nil, pkcs12Data: data, password: password)
+                            )
+                        } catch is CancellationError {
+                        } catch {
+                            alert = AlertState(
+                                String(localized: "Couldn’t Import Developer Certificate"),
+                                errorMessage: error.diagnosticMessage
+                            )
+                        }
+                    }
                 }
+                .alert($alert)
                 .onChangeCompat(of: revisionBeforeMacSheet ?? store.revision) {
                     if store.isConfigured { onImported?() }
+                }
+            }
+        }
+
+        private func importFromSideStore() {
+            Task {
+                do {
+                    _ = try await services.perform(CertificateImportSideStoreOperation.self)
+                } catch {
+                    alert = AlertState(
+                        String(localized: "Couldn’t Import Developer Certificate"),
+                        errorMessage: error.diagnosticMessage
+                    )
                 }
             }
         }
@@ -182,14 +244,14 @@
 
         func body(content: Content) -> some View {
             WithPerceptionTracking {
-                let alert = isEnabled ? store.importFailure.map {
-                    AlertState(String(localized: "Couldn’t Import Developer Certificate"), errorMessage: $0)
+                let alert = isEnabled ? store.callbackFailure.map {
+                    AlertState(String(localized: "Couldn’t Import Developer Certificate"), errorMessage: $0.diagnosticMessage)
                 } : nil
                 content
                     .alert(Binding<AlertState?> {
                         alert
                     } set: { _ in
-                        store.importFailure = nil
+                        store.clearCallbackFailure()
                     })
             }
         }

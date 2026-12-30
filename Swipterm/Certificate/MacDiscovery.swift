@@ -2,10 +2,16 @@
     import dnssd
     import Foundation
     import Network
+    import os
     import Perception
 
     @Perceptible
     final class MacDiscovery {
+        private nonisolated static let logger = Logger(
+            subsystem: Bundle.main.bundleIdentifier ?? "io.nekohasekai.swipterm",
+            category: "mac-discovery"
+        )
+
         enum State: Equatable {
             case idle
             case browsing
@@ -13,7 +19,7 @@
             case failed(String)
         }
 
-        struct Computer: Identifiable, Hashable {
+        nonisolated struct Computer: Identifiable, Hashable, Codable, Sendable {
             let name: String
             var host: String?
             var port: Int?
@@ -92,6 +98,30 @@
             browser?.cancel()
             for resolver in resolvers.values {
                 resolver.cancel()
+            }
+        }
+
+        static func discover(timeout: TimeInterval = 2.5) async throws -> [Computer] {
+            try await Trace.span("MacDiscovery.discover", layer: "network", inputs: [
+                TraceAttribute("timeout_seconds", .double(timeout)),
+            ]) {
+                let discovery = MacDiscovery()
+                discovery.start()
+                defer { discovery.stop() }
+                let deadline = ProcessInfo.processInfo.systemUptime + max(0.5, timeout)
+                while ProcessInfo.processInfo.systemUptime < deadline {
+                    try Task.checkCancellation()
+                    switch discovery.state {
+                    case .permissionDenied:
+                        throw DarwinError(.localNetworkDenied, "local network access is denied")
+                    case let .failed(message):
+                        throw OperationError(.networkError, message)
+                    case .idle, .browsing:
+                        break
+                    }
+                    try await Task.sleep(seconds: 0.15)
+                }
+                return discovery.computers.filter { $0.displayAddress != nil }
             }
         }
 
@@ -206,10 +236,11 @@
                     case kDNSServiceErr_PolicyDenied, kDNSServiceErr_DefunctConnection, kDNSServiceErr_ServiceNotRunning:
                         handle(.failed(.dns(code)))
                     default:
-                        AlertState.report(
-                            String(localized: "Search Failed"), error: NWError.dns(code),
-                            context: "\(operation) for \(name).\(Self.serviceType).local. (DNSServiceErrorType \(code))"
-                        )
+                        let context = "\(operation) for \(name).\(Self.serviceType).local. (DNSServiceErrorType \(code))"
+                        Self.logger.error("\(context, privacy: .public): \(NWError.dns(code).diagnosticMessage, privacy: .public)")
+                        if computers.isEmpty {
+                            state = .failed("\(context): \(NWError.dns(code).diagnosticMessage)")
+                        }
                     }
                 }
                 resolvers[name] = resolver

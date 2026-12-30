@@ -29,8 +29,12 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
         }
 
         var supportsSwipDebug: Bool {
-            guard #available(iOS 17, *) else { return false }
-            return supportsJIT
+            #if JAILBREAK
+                return false
+            #else
+                guard #available(iOS 17, *), !UnsandboxedPlatform.isActive else { return false }
+                return supportsJIT
+            #endif
         }
     #endif
 

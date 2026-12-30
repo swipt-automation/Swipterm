@@ -68,15 +68,6 @@
     }
 
     nonisolated extension HostCommands {
-        static let selectArguments = "[<group> [<provider>|auto]]"
-        static let selectUsage = usage("swipterm select \(selectArguments)", [
-            ("arguments", [
-                ("<group>", "Show which tools provide the commands in /usr/bin"),
-                ("<provider>", "Select an installed formula, xcode, or an Xcode version or build"),
-                ("auto", "Resume automatic selection"),
-            ]),
-        ])
-
         @MainActor
         func requestToolInstallation(_ invocation: HostCommandInvocation) async throws -> Int32 {
             guard invocation.arguments.count == 2,
@@ -107,58 +98,6 @@
             }
             sessionManager.pendingToolInstallation = request
             return 0
-        }
-
-        func handleSelect(_ invocation: Invocation, arguments: ArraySlice<String>) async throws -> Int32 {
-            if let key = arguments.first, Self.helpFlags.contains(where: { $0.value == key }) {
-                try await invocation.standardOutput.write(Data(Self.selectUsage.utf8))
-                return 0
-            }
-            guard arguments.count <= 2 else {
-                try await invocation.standardError.write(Data(Self.selectUsage.utf8))
-                return 2
-            }
-            do {
-                guard let container = await system.runtime as? DarwinContainerRuntime else { throw ContainerError.noMachine }
-                if arguments.count == 2, arguments.first == "xcode", let choice = arguments.last {
-                    if choice == "auto" {
-                        try await container.runtime.selectXcodeAutomatically()
-                        try await xcode.refresh()
-                    } else {
-                        try await xcode.select(installedXcode(choice))
-                    }
-                    return 0
-                }
-                let groups = try await container.selectableTools(named: arguments.first)
-                guard let group = groups.first else {
-                    throw Failure(message: "unknown group: \(arguments.first!)")
-                }
-                if arguments.count == 2, let choice = arguments.last {
-                    try await container.select(choice, for: group)
-                } else {
-                    let rows = [["GROUP", "SELECTION", "ACTIVE", "AVAILABLE"]] + groups.map {
-                        [$0.name, $0.selection, $0.active ?? "-", $0.providers.isEmpty ? "-" : $0.providers.joined(separator: ", ")]
-                    }
-                    try await invocation.standardOutput.write(Data(Self.table(rows).utf8))
-                }
-                return 0
-            } catch POSIXError.EPIPE {
-                return 0
-            } catch {
-                return await invocation.standardError.report(error, for: "swipterm select")
-            }
-        }
-
-        func selectCompletions(_ words: [String]) async -> [(value: String, description: String)] {
-            guard platform == .macOS, words.first == "select", (2 ... 3).contains(words.count),
-                  let container = await system.runtime as? DarwinContainerRuntime,
-                  let groups = try? await container.selectableTools(named: words.count == 3 ? words[1] : nil) else { return [] }
-            if words.count == 2 {
-                return (groups.map { ($0.name, $0.active ?? "") } + Self.helpFlags).filter { $0.0.hasPrefix(words[1]) }
-            }
-            guard let group = groups.first else { return [] }
-            return ([("auto", "Select automatically")] + group.providers.map { ($0, $0 == group.active ? "Active" : "Installed") })
-                .filter { $0.0.hasPrefix(words[2]) }
         }
     }
 #endif

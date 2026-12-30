@@ -13,6 +13,9 @@
 
         let signer: DarwinSigner
         let validity: Range<Date>
+        let commonName: String
+        let teamIdentifier: String
+        let sha1Fingerprint: String
 
         @concurrent
         func isUsable() async -> Bool {
@@ -132,7 +135,13 @@
                     }
                 }
                 signers[name] = CachedSigner(signer: signer)
-                return DeveloperCertificate(signer: signer, validity: identity.validity)
+                return DeveloperCertificate(
+                    signer: signer,
+                    validity: identity.validity,
+                    commonName: identity.commonName,
+                    teamIdentifier: identity.teamIdentifier,
+                    sha1Fingerprint: identity.fingerprint
+                )
             }
         }
     }
@@ -143,6 +152,7 @@
         let value: SecIdentity
         let chain: [SecCertificate]
         let certificateData: Data
+        let commonName: String
         let teamIdentifier: String
         let validity: Range<Date>
         let fingerprint: String
@@ -156,6 +166,7 @@
             guard status == errSecSuccess, let certificate else {
                 throw DeveloperCertificate.Failure.certificateReadFailed(status)
             }
+            commonName = (SecCertificateCopySubjectSummary(certificate) as String?) ?? ""
             certificateData = SecCertificateCopyData(certificate) as Data
             fingerprint = sha1Hex(certificateData)
             var input = DERReader(certificateData)

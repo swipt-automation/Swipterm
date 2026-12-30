@@ -46,12 +46,20 @@
 
         func body(content: Content) -> some View {
             WithPerceptionTracking {
-                let alert = isEnabled ? jit.alert : nil
+                let alert: AlertState? = if isEnabled, let failure = jit.lastFailure {
+                    if (failure as? SwipDebugError) == .localNetworkDenied {
+                        .noLocalNetworkAccess
+                    } else {
+                        AlertState(String(localized: "Couldn’t Enable JIT"), errorMessage: failure.diagnosticMessage)
+                    }
+                } else {
+                    nil
+                }
                 content
                     .alert(Binding<AlertState?> {
                         alert
                     } set: { _ in
-                        jit.alert = nil
+                        jit.clearLastFailure()
                     })
             }
         }
