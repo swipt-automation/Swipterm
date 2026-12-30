@@ -15,6 +15,7 @@ nonisolated struct HostCommands: Sendable {
     #if DEBUG || SIDELOAD
         let jit: JITController
         let xcode: XcodeStore
+        let devices: DeviceStore
     #endif
     let hostMounts: HostMountStore
     let catalog: LinuxDistributionCatalogStore

@@ -13,6 +13,7 @@ final class AppHostIntegration: HostIntegration {
     #if DEBUG || SIDELOAD
         private let jit: JITController
         private let xcode: XcodeStore
+        private let devices: DeviceStore
     #endif
     private let hostMounts: HostMountStore
     private let hostClipboard: HostClipboard
@@ -30,6 +31,7 @@ final class AppHostIntegration: HostIntegration {
             audio: HostAudio,
             jit: JITController,
             xcode: XcodeStore,
+            devices: DeviceStore,
             hostMounts: HostMountStore,
             clipboard: HostClipboard,
             pasteStaging: HostPasteStaging,
@@ -43,6 +45,7 @@ final class AppHostIntegration: HostIntegration {
             hostAudio = audio
             self.jit = jit
             self.xcode = xcode
+            self.devices = devices
             self.hostMounts = hostMounts
             hostClipboard = clipboard
             self.pasteStaging = pasteStaging
@@ -103,6 +106,7 @@ final class AppHostIntegration: HostIntegration {
         #if DEBUG || SIDELOAD
             let audio = hostAudio
             let xcode = xcode
+            let devices = devices
         #endif
         return HostBoot(
             prepare: { runtime in
@@ -127,6 +131,7 @@ final class AppHostIntegration: HostIntegration {
                 hostMounts.attach(runtime, state: bootMounts)
                 #if DEBUG || SIDELOAD
                     xcode.attach(runtime)
+                    devices.attach(runtime)
                 #endif
             }
         )
@@ -136,6 +141,7 @@ final class AppHostIntegration: HostIntegration {
         hostMounts.runtimeDidStop()
         #if DEBUG || SIDELOAD
             xcode.runtimeDidStop()
+            devices.runtimeDidStop()
         #endif
         if let linux = runtime.linux {
             hostClipboard.detach(from: linux)

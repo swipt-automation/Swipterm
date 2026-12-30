@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #import <dlfcn.h>
+#import <objc/runtime.h>
 
 // These selectors belong to the selected Xcode's DVTFoundation, DVTPortal, DVTAppStoreConnect and IDEFoundation.
 @interface NSObject (XcodeAccounts)
@@ -60,6 +61,17 @@
 - (NSError *)errorForMissingProfileData;
 + (instancetype)defaultDownloader;
 - (NSArray *)manualProfiles:(NSArray *)profiles;
++ (NSObject *)platformForIdentifier:(NSString *)identifier;
++ (BOOL)registerDevice:(NSObject *)device session:(NSObject *)session team:(NSObject *)team error:(NSError **)error;
+@end
+
+@interface RegisterPortalDevice : NSObject
+@property(nonatomic, copy) NSString *name;
+@property(nonatomic, copy) NSString *identifier;
+@property(nonatomic, strong) NSObject *platform;
+@end
+
+@implementation RegisterPortalDevice
 @end
 
 static void fail(NSString *message) __attribute__((noreturn));
@@ -301,6 +313,25 @@ static NSDictionary *downloadManualProfiles(NSObject *session, NSObject *team) {
     return @{};
 }
 
+static NSDictionary *registerDevice(NSObject *session, NSObject *team, NSArray<NSString *> *args) {
+    NSString *udid = args[4];
+    NSString *name = args[5];
+    NSString *platformID = args.count > 6 ? args[6] : @"com.apple.platform.iphoneos";
+    NSObject *platform = [xcodeClass(@"DVTPlatform") platformForIdentifier:platformID];
+    if (!platform) fail([NSString stringWithFormat:@"Unknown Xcode platform: %@", platformID]);
+    Protocol *proto = objc_getProtocol("DVTPortalDevice");
+    if (proto) class_addProtocol(RegisterPortalDevice.class, proto);
+    RegisterPortalDevice *device = [RegisterPortalDevice new];
+    device.identifier = udid;
+    device.name = name;
+    device.platform = platform;
+    NSError *error = nil;
+    if (![xcodeClass(@"DVTPortal.DeveloperAPIDevice") registerDevice:device session:session team:team error:&error]) {
+        failWithError(@"Register device", error);
+    }
+    return @{};
+}
+
 static id run(NSArray<NSString *> *args) {
     NSString *command = args[1];
     NSObject *account = developerAccount(args[2]);
@@ -313,6 +344,7 @@ static id run(NSArray<NSString *> *args) {
     for (NSObject *team in teams) {
         if (![team.teamID isEqual:args[3]]) continue;
         if ([command isEqual:@"download"]) return downloadManualProfiles(session, team);
+        if ([command isEqual:@"register"]) return registerDevice(session, team, args);
         return manageCertificates(session, team, args);
     }
     fail(@"This team is no longer available.");
@@ -323,7 +355,8 @@ int main(void) {
         NSProcessInfo *process = NSProcessInfo.processInfo;
         NSArray<NSString *> *args = process.arguments;
         NSDictionary *lengths = @{@"teams": @3, @"certificates": @4, @"download": @4, @"create": @5, @"revoke": @6};
-        if (args.count < 3 || args.count != [lengths[args[1]] unsignedIntegerValue]) {
+        BOOL validRegister = args.count >= 6 && args.count <= 7 && [args[1] isEqual:@"register"];
+        if (args.count < 3 || (!validRegister && args.count != [lengths[args[1]] unsignedIntegerValue])) {
             fail(@"Invalid Xcode account command.");
         }
         NSString *contents = process.environment[@"DEVELOPER_DIR"].stringByDeletingLastPathComponent;

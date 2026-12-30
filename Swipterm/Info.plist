@@ -19,16 +19,23 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>sidestore</string>
+#if !defined(JAILBREAK)
 		<string>swipdebug</string>
+#endif
 	</array>
 #endif
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_adb-tls-connect._tcp</string>
 #if defined(DEBUG) || defined(SIDELOAD)
+#if !defined(JAILBREAK)
 		<string>_swipdebug._tcp</string>
+#endif
 		<string>_ssh._tcp</string>
 		<string>_device-info._tcp</string>
+		<string>_remotepairing._tcp</string>
+		<string>_remotepairing-manual-pairing._tcp</string>
+		<string>_remotepairing-pairable-host._tcp</string>
 #endif
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

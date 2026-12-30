@@ -217,6 +217,7 @@ private struct ContentView: View {
             #if (DEBUG || SIDELOAD) && (!SWIPTERM_STORE_SCREENSHOTS || !targetEnvironment(simulator))
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 services.jit.didBecomeActive()
+                Task { await services.devices.identifySelfDevice() }
                 if services.certificates.hasStoredCertificate {
                     Task { await services.certificates.refresh() }
                 }

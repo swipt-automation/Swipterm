@@ -104,7 +104,30 @@
         }
 
         func downloadManualProfiles(for team: XcodeTeam) async throws {
-            let _: Done = try await run("download", [team.id])
+            try await Trace.span("XcodeDeveloperPortal.downloadManualProfiles", layer: "portal", inputs: [
+                TraceAttribute("account", .string(account)),
+            ], targets: [
+                TraceTarget(kind: "team", id: team.id, name: team.name),
+            ]) {
+                let _: Done = try await run("download", [team.id])
+            }
+        }
+
+        func registerDevice(
+            udid: String,
+            name: String,
+            platform: String = "com.apple.platform.iphoneos",
+            for team: XcodeTeam
+        ) async throws {
+            try await Trace.span("XcodeDeveloperPortal.registerDevice", layer: "portal", inputs: [
+                TraceAttribute("account", .string(account)),
+                TraceAttribute("platform", .string(platform)),
+            ], targets: [
+                TraceTarget(kind: "team", id: team.id, name: team.name),
+                TraceTarget(kind: "device", id: udid, name: name),
+            ]) {
+                let _: Done = try await run("register", [team.id, udid, name, platform])
+            }
         }
 
         @concurrent

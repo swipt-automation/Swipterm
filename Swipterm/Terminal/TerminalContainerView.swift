@@ -134,6 +134,7 @@ private final class TerminalSplitPresentationState {
         case mount
         #if DEBUG || SIDELOAD
             case xcode
+            case devices
         #endif
 
         var id: Self { self }
@@ -745,6 +746,14 @@ private struct TerminalDetailView: View {
                         } icon: {
                             Image(systemName: "hammer")
                         }
+                    }
+                }
+                let devices = services.devices
+                if devices.isAvailable {
+                    Button {
+                        presentSheet(.devices)
+                    } label: {
+                        Label("Devices", systemImage: "iphone")
                     }
                 }
             #endif

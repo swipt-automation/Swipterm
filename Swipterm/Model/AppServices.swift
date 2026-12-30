@@ -22,6 +22,7 @@ final class AppServices {
     #if DEBUG || SIDELOAD
         let jit: JITController
         let xcode: XcodeStore
+        let devices: DeviceStore
         let certificates: DeveloperCertificateStore
     #endif
 
@@ -53,6 +54,7 @@ final class AppServices {
             certificates = .shared
             jit = JITController(store: preferences)
             xcode = XcodeStore(containers: containers)
+            devices = DeviceStore(xcode: xcode)
         #endif
         let clipboard = HostClipboard()
         #if DEBUG || SIDELOAD
@@ -64,6 +66,7 @@ final class AppServices {
                 audio: audio,
                 jit: jit,
                 xcode: xcode,
+                devices: devices,
                 hostMounts: hostMounts,
                 clipboard: clipboard,
                 pasteStaging: pasteStaging,

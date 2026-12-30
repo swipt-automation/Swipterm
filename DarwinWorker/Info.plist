@@ -2,6 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_adb-tls-connect._tcp</string>
+#if defined(DEBUG)
+		<string>_swipterm._tcp</string>
+#endif
+#if defined(DEBUG) || defined(SIDELOAD)
+#if !defined(JAILBREAK)
+		<string>_swipdebug._tcp</string>
+#endif
+		<string>_ssh._tcp</string>
+		<string>_device-info._tcp</string>
+		<string>_remotepairing._tcp</string>
+		<string>_remotepairing-manual-pairing._tcp</string>
+		<string>_remotepairing-pairable-host._tcp</string>
+#endif
+	</array>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
