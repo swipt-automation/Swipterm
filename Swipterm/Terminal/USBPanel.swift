@@ -12,6 +12,7 @@ private enum USBRoute: Hashable {
 struct USBPanel: View {
     let monitor: USBMonitor
 
+    @Environment(\.appServices) private var services
     @Environment(\.dismiss) private var dismiss
     @State private var path: [USBRoute] = []
     @State private var alert: AlertState?
@@ -81,7 +82,7 @@ struct USBPanel: View {
                     case .servers:
                         USBServersView(monitor: monitor, path: $path)
                     case .addServer:
-                        USBAddServerView(monitor: monitor)
+                        USBAddServerView()
                     case .export:
                         #if DEBUG || SIDELOAD
                             USBExportView(monitor: monitor)
@@ -97,29 +98,34 @@ struct USBPanel: View {
             }
             .onChangeCompat(of: monitor.hasNewDevices && monitor.deviceLoadFailure == nil && alert == nil && path.isEmpty, initial: true) { hasNewDevices in
                 guard hasNewDevices else { return }
-                let failures = monitor.markDevicesSeen()
-                if !failures.isEmpty {
-                    alert = AlertState(
-                        String(localized: "Couldn’t Attach Device"),
-                        errorMessage: failures.joined(separator: "\n")
-                    )
+                Task {
+                    if let result = try? await services.perform(USBMarkSeenOperation.self),
+                       !result.failures.isEmpty
+                    {
+                        alert = AlertState(
+                            String(localized: "Couldn’t Attach Device"),
+                            errorMessage: result.failures.joined(separator: "\n")
+                        )
+                    }
                 }
             }
         }
     }
 
     private func reloadDevices() {
-        do {
-            try monitor.loadDevices()
-        } catch {
-            alert = AlertState(
-                String(localized: "Couldn’t Load USB Devices"),
-                errorMessage: error.diagnosticMessage,
-                recoveryActions: [
-                    AlertState.Action(label: String(localized: "Try Again"), role: nil) { Task { reloadDevices() } },
-                    AlertState.Action(label: String(localized: "Close"), role: nil) { dismiss() },
-                ]
-            )
+        Task {
+            do {
+                _ = try await services.perform(USBLoadDevicesOperation.self)
+            } catch {
+                alert = AlertState(
+                    String(localized: "Couldn’t Load USB Devices"),
+                    errorMessage: error.diagnosticMessage,
+                    recoveryActions: [
+                        AlertState.Action(label: String(localized: "Try Again"), role: nil) { reloadDevices() },
+                        AlertState.Action(label: String(localized: "Close"), role: nil) { dismiss() },
+                    ]
+                )
+            }
         }
     }
 
@@ -129,10 +135,12 @@ struct USBPanel: View {
                 entry.isAttached
             } set: { enabled in
                 if !enabled {
-                    let operation = monitor.detach(entry.device)
                     Task {
                         do {
-                            try await operation.value
+                            _ = try await services.perform(
+                                USBDetachOperation.self,
+                                input: .init(target: .device(entry.device))
+                            )
                         } catch {
                             alert = AlertState(entry.device.displayName, errorMessage: USBMonitor.describe(error))
                         }
@@ -155,7 +163,10 @@ struct USBPanel: View {
     private func attach(_ device: USBDevice) {
         Task {
             do {
-                try await monitor.attach(device)
+                _ = try await services.perform(
+                    USBAttachOperation.self,
+                    input: .init(target: .device(device))
+                )
             } catch {
                 alert = AlertState(String(localized: "Couldn’t Attach Device"), errorMessage: USBMonitor.describe(error))
             }
@@ -193,6 +204,7 @@ private struct USBServersView: View {
     let monitor: USBMonitor
     @Binding var path: [USBRoute]
 
+    @Environment(\.appServices) private var services
     @State private var alert: AlertState?
 
     var body: some View {
@@ -214,7 +226,17 @@ private struct USBServersView: View {
                                     onToggle: { enabled in
                                         Task {
                                             do {
-                                                try await monitor.setServerEnabled(server.address, enabled)
+                                                if enabled {
+                                                    _ = try await services.perform(
+                                                        USBServerStartOperation.self,
+                                                        input: .init(address: server.address)
+                                                    )
+                                                } else {
+                                                    _ = try await services.perform(
+                                                        USBServerStopOperation.self,
+                                                        input: .init(address: server.address)
+                                                    )
+                                                }
                                             } catch {
                                                 alert = AlertState(server.displayAddress, errorMessage: USBMonitor.describe(error))
                                             }
@@ -224,10 +246,14 @@ private struct USBServersView: View {
                                 )
                             }
                             .onDelete { offsets in
+                                let addresses = offsets.map { servers[$0].address }
                                 Task {
                                     do {
-                                        for address in offsets.map({ servers[$0].address }) {
-                                            try await monitor.removeServer(address)
+                                        for address in addresses {
+                                            _ = try await services.perform(
+                                                USBServerRemoveOperation.self,
+                                                input: .init(address: address)
+                                            )
                                         }
                                     } catch {
                                         alert = AlertState(String(localized: "Couldn’t Remove Server"), errorMessage: USBMonitor.describe(error))
@@ -267,7 +293,10 @@ private struct USBServersView: View {
     private func reconnect(_ address: String) {
         Task {
             do {
-                try await monitor.reconnectServer(address)
+                _ = try await services.perform(
+                    USBServerReconnectOperation.self,
+                    input: .init(address: address)
+                )
             } catch {
                 showFailure(USBMonitor.describe(error), of: address)
             }
@@ -332,42 +361,39 @@ private struct USBServerRow: View {
 }
 
 private struct USBAddServerView: View {
-    let monitor: USBMonitor
-
+    @Environment(\.appServices) private var services
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
     @State private var isBusy = false
     @State private var alert: AlertState?
 
     var body: some View {
-        WithPerceptionTracking {
-            Form {
-                Section {
-                    LabeledContentCompat("Address") {
-                        TextField("Address", text: $address, prompt: Text(verbatim: ""))
-                            .font(.body.monospaced())
-                            .foregroundStyle(.primary)
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
-                    }
+        Form {
+            Section {
+                LabeledContentCompat("Address") {
+                    TextField("Address", text: $address, prompt: Text(verbatim: ""))
+                        .font(.body.monospaced())
+                        .foregroundStyle(.primary)
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
                 }
             }
-            .scrollDismissesKeyboardInteractivelyCompat()
-            .navigationTitle("Add Server")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        add()
-                    }
-                    .disabled(isBusy || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .alert($alert)
         }
+        .scrollDismissesKeyboardInteractivelyCompat()
+        .navigationTitle("Add Server")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Add") {
+                    add()
+                }
+                .disabled(isBusy || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .alert($alert)
     }
 
     private func add() {
@@ -375,7 +401,10 @@ private struct USBAddServerView: View {
         Task {
             defer { isBusy = false }
             do {
-                try await monitor.addServer(address)
+                _ = try await services.perform(
+                    USBServerAddOperation.self,
+                    input: .init(address: address)
+                )
                 dismiss()
             } catch {
                 alert = AlertState(String(localized: "Couldn’t Add Server"), errorMessage: USBMonitor.describe(error))
@@ -388,6 +417,7 @@ private struct USBAddServerView: View {
     private struct USBExportView: View {
         let monitor: USBMonitor
 
+        @Environment(\.appServices) private var services
         @State private var localHostName = LocalHostName()
         @State private var alert: AlertState?
 
@@ -399,13 +429,19 @@ private struct USBAddServerView: View {
                         Toggle("Enable", isOn: Binding {
                             monitor.isExportEnabled
                         } set: { enabled in
-                            do {
-                                try monitor.setExportEnabled(enabled)
-                            } catch {
-                                alert = AlertState(
-                                    enabled ? String(localized: "Couldn’t Start USB/IP Server") : String(localized: "Couldn’t Stop USB/IP Server"),
-                                    errorMessage: error.diagnosticMessage
-                                )
+                            Task {
+                                do {
+                                    if enabled {
+                                        _ = try await services.perform(USBExportServerEnableOperation.self, input: .init())
+                                    } else {
+                                        _ = try await services.perform(USBExportServerDisableOperation.self)
+                                    }
+                                } catch {
+                                    alert = AlertState(
+                                        enabled ? String(localized: "Couldn’t Start USB/IP Server") : String(localized: "Couldn’t Stop USB/IP Server"),
+                                        errorMessage: error.diagnosticMessage
+                                    )
+                                }
                             }
                         })
                     }
@@ -418,10 +454,15 @@ private struct USBAddServerView: View {
                                 )
                                 return
                             }
-                            do {
-                                try monitor.setExportPort(port)
-                            } catch {
-                                alert = AlertState(String(localized: "Couldn’t Start USB/IP Server"), errorMessage: error.diagnosticMessage)
+                            Task {
+                                do {
+                                    _ = try await services.perform(
+                                        USBExportServerPortOperation.self,
+                                        input: .init(port: port)
+                                    )
+                                } catch {
+                                    alert = AlertState(String(localized: "Couldn’t Start USB/IP Server"), errorMessage: error.diagnosticMessage)
+                                }
                             }
                         }
                     }
@@ -434,7 +475,17 @@ private struct USBAddServerView: View {
                                 } set: { enabled in
                                     Task {
                                         do {
-                                            try await monitor.setExported(entry.device, enabled)
+                                            if enabled {
+                                                _ = try await services.perform(
+                                                    USBExportOperation.self,
+                                                    input: .init(target: .device(entry.device))
+                                                )
+                                            } else {
+                                                _ = try await services.perform(
+                                                    USBUnexportOperation.self,
+                                                    input: .init(target: .device(entry.device))
+                                                )
+                                            }
                                         } catch {
                                             alert = AlertState(String(localized: "Couldn’t Export Device"), errorMessage: USBMonitor.describe(error))
                                         }
@@ -447,7 +498,12 @@ private struct USBAddServerView: View {
                 .navigationTitle("USB/IP Server")
                 .navigationBarTitleDisplayMode(.inline)
                 .alert($alert)
-                .onAppear { localHostName.start() }
+                .onAppear {
+                    localHostName.start()
+                    if let failure = monitor.helperFailure ?? monitor.exportFailure {
+                        alert = AlertState(String(localized: "Couldn’t Start USB/IP Server"), errorMessage: failure.diagnosticMessage)
+                    }
+                }
                 .onDisappear { localHostName.stop() }
             }
         }

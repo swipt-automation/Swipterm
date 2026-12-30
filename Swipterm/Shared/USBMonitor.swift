@@ -50,6 +50,7 @@ final class USBMonitor {
     #if DEBUG || SIDELOAD
         private(set) var exportPort: UInt16
         private(set) var helperFailure: (any Error)?
+        private(set) var exportFailure: (any Error)?
         @PerceptionIgnored private let helper: USBHelper?
     #endif
 
@@ -65,7 +66,6 @@ final class USBMonitor {
             } catch {
                 helper = nil
                 helperFailure = error
-                AlertState.report(String(localized: "Couldn’t Start USB Helper"), error: error)
             }
         #endif
         self.exported = exported
@@ -78,15 +78,15 @@ final class USBMonitor {
                     guard let self else { return }
                     self.isExportEnabled = false
                     self.helperFailure = error
-                    AlertState.report(String(localized: "USB Helper Stopped"), error: error)
                 }
                 host.setLocalSocket(USBHelper.socketPath)
                 isExportEnabled = shouldExport
                 do {
                     try syncExports()
+                    exportFailure = nil
                 } catch {
                     isExportEnabled = false
-                    AlertState.report(String(localized: "Couldn’t Start USB/IP Server"), error: error)
+                    exportFailure = error
                 }
             }
         #endif
@@ -224,44 +224,89 @@ final class USBMonitor {
         releasing[device.id] = LocalRelease(device: device, deadline: deadline, settling: settling, expiry: expiry)
     }
 
-    func addServer(_ address: String) async throws {
-        let normalized = try USBHost.normalizedAddress(address)
-        guard !servers.contains(where: { $0.address == normalized }) else { return }
-        try await host.probe(normalized)
-        guard !servers.contains(where: { $0.address == normalized }) else { return }
-        let server = USBStore.Server(address: normalized, isEnabled: true)
-        try store.saveServer(server)
-        servers.append(server)
-        host.addServer(normalized)
-        refresh()
+    func resolveServerAddress(_ raw: String) throws -> String {
+        let normalized = try USBHost.normalizedAddress(raw)
+        guard servers.contains(where: { $0.address == normalized }) else {
+            throw OperationError(.notFound, "no such server: \(raw)")
+        }
+        return normalized
+    }
+
+    func addServer(_ address: String) async throws -> USBStore.Server {
+        try await Trace.span("USBMonitor.addServer", layer: "usb", inputs: [
+            TraceAttribute("address", .string(address)),
+        ]) {
+            let normalized = try USBHost.normalizedAddress(address)
+            Trace.target("usb_server", id: normalized)
+            if let existing = servers.first(where: { $0.address == normalized }) {
+                Trace.decision("server_exists", outcome: "true")
+                return existing
+            }
+            try await host.probe(normalized)
+            if let existing = servers.first(where: { $0.address == normalized }) {
+                return existing
+            }
+            let server = USBStore.Server(address: normalized, isEnabled: true)
+            try store.saveServer(server)
+            servers.append(server)
+            host.addServer(normalized)
+            refresh()
+            return server
+        }
     }
 
     func setServerEnabled(_ address: String, _ enabled: Bool) async throws {
-        guard let index = servers.firstIndex(where: { $0.address == address }), servers[index].isEnabled != enabled else { return }
-        let server = USBStore.Server(address: address, isEnabled: enabled)
-        try store.saveServer(server)
-        servers[index] = server
-        if enabled {
-            host.addServer(address)
-            refresh()
-        } else {
-            try await disconnectServer(address)
+        try await Trace.span("USBMonitor.setServerEnabled", layer: "usb", inputs: [
+            TraceAttribute("address", .string(address)),
+            TraceAttribute("enabled", .bool(enabled)),
+        ]) {
+            Trace.target("usb_server", id: address)
+            guard let index = servers.firstIndex(where: { $0.address == address }) else {
+                throw OperationError(.notFound, "no such server: \(address)")
+            }
+            guard servers[index].isEnabled != enabled else { return }
+            let server = USBStore.Server(address: address, isEnabled: enabled)
+            try store.saveServer(server)
+            servers[index] = server
+            if enabled {
+                host.addServer(address)
+                refresh()
+            } else {
+                try await disconnectServer(address)
+            }
         }
     }
 
     func reconnectServer(_ address: String) async throws {
-        try await host.probe(address)
-        guard serverStatus[address] != nil else { return }
-        host.reconnectServer(address)
-        refresh()
+        try await Trace.span("USBMonitor.reconnectServer", layer: "usb", inputs: [
+            TraceAttribute("address", .string(address)),
+        ]) {
+            Trace.target("usb_server", id: address)
+            guard let index = servers.firstIndex(where: { $0.address == address }) else {
+                throw OperationError(.notFound, "no such server: \(address)")
+            }
+            if !servers[index].isEnabled {
+                try await setServerEnabled(address, true)
+                return
+            }
+            try await host.probe(address)
+            guard serverStatus[address] != nil else { return }
+            host.reconnectServer(address)
+            refresh()
+        }
     }
 
     func removeServer(_ address: String) async throws {
-        try store.removeServer(address)
-        servers.removeAll { $0.address == address }
-        remembered = remembered.filter { $0.source != address }
-        seenDevices = seenDevices.filter { $0.source != address }
-        try await disconnectServer(address)
+        try await Trace.span("USBMonitor.removeServer", layer: "usb", inputs: [
+            TraceAttribute("address", .string(address)),
+        ]) {
+            Trace.target("usb_server", id: address)
+            try store.removeServer(address)
+            servers.removeAll { $0.address == address }
+            remembered = remembered.filter { $0.source != address }
+            seenDevices = seenDevices.filter { $0.source != address }
+            try await disconnectServer(address)
+        }
     }
 
     private func disconnectServer(_ address: String) async throws {
@@ -289,6 +334,7 @@ final class USBMonitor {
                 try store.setExportEnabled(isEnabled)
             }
             isExportEnabled = isEnabled
+            exportFailure = nil
         }
 
         func setExportPort(_ port: UInt16) throws {
@@ -297,6 +343,7 @@ final class USBMonitor {
                 try store.setExportPort(port)
             }
             exportPort = port
+            exportFailure = nil
         }
 
         func setExported(_ device: USBDevice, _ isExported: Bool) async throws {
@@ -599,5 +646,19 @@ extension USBDevice {
 
     nonisolated var displayName: String {
         name ?? hardwareID
+    }
+}
+
+nonisolated extension USBError: OperationFailure {
+    var errorCode: String {
+        switch self {
+        case .deviceInUse: OperationError.Code.busy.rawValue
+        case .missingDrivers: "usb_missing_drivers"
+        default: "usb_error"
+        }
+    }
+
+    var errorDescription: String? {
+        USBMonitor.describe(self)
     }
 }

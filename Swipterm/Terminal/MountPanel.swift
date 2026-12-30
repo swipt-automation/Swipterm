@@ -9,12 +9,12 @@ struct MountPanel: View {
         case edit(HostMountStore.Entry)
     }
 
-    @Environment(HostMountStore.self) private var hostMounts
+    @Environment(\.appServices) private var services
     @State private var path: [Route] = []
 
     var body: some View {
         WithPerceptionTracking {
-            let entries = hostMounts.entries
+            let entries = services.hostMounts.entries
             NavigationStackCompat(path: $path) {
                 Form {
                     if entries.isEmpty {
@@ -94,7 +94,7 @@ private struct HostMountEditorView: View {
 
     private let original: HostMount?
 
-    @Environment(HostMountStore.self) private var hostMounts
+    @Environment(\.appServices) private var services
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
     @State private var hostPath: String
@@ -138,7 +138,9 @@ private struct HostMountEditorView: View {
 
     var body: some View {
         WithPerceptionTracking {
-            let retry = !canSave && original.map { hostMounts.bootFailures[$0.guestPath] != nil } == true
+            let hostMounts = services.hostMounts
+            let currentFailure = original.flatMap { hostMounts.bootFailures[$0.guestPath] }
+            let retry = !canSave && currentFailure != nil
             Form {
                 Section {
                     if HostMount.allowsArbitraryPaths {
@@ -201,6 +203,10 @@ private struct HostMountEditorView: View {
                     }
 
                     Toggle("Read-Only", isOn: $isReadOnly)
+                } footer: {
+                    if let currentFailure {
+                        Text(verbatim: currentFailure)
+                    }
                 }
 
                 if original != nil {
@@ -224,7 +230,7 @@ private struct HostMountEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(retry ? "Retry" : original == nil ? "Add" : "Save") {
-                        saveMount()
+                        saveMount(retry: retry)
                     }
                     .disabled(isBusy || !(canSave || retry))
                 }
@@ -295,17 +301,30 @@ private struct HostMountEditorView: View {
         )
     }
 
-    private func saveMount() {
+    private func saveMount(retry: Bool) {
         focusedField = nil
         isBusy = true
         Task {
             defer { isBusy = false }
             do {
-                let item = try buildMount()
-                if let original {
-                    try await hostMounts.update(from: original.guestPath, to: item)
+                if retry, let original {
+                    _ = try await services.perform(
+                        MountRetryOperation.self,
+                        input: .init(guestPath: original.guestPath)
+                    )
                 } else {
-                    try await hostMounts.mount(item, persist: true)
+                    let item = try buildMount()
+                    if let original {
+                        _ = try await services.perform(
+                            MountUpdateOperation.self,
+                            input: .init(originalGuestPath: original.guestPath, mount: item)
+                        )
+                    } else {
+                        _ = try await services.perform(
+                            MountCreateOperation.self,
+                            input: .init(mount: item, persist: true)
+                        )
+                    }
                 }
                 dismiss()
             } catch {
@@ -324,9 +343,9 @@ private struct HostMountEditorView: View {
         Task {
             defer { isBusy = false }
             do {
-                try await hostMounts.unmount(
-                    guestPath: current.guestPath,
-                    removeSaved: true
+                _ = try await services.perform(
+                    MountRemoveOperation.self,
+                    input: .init(target: current.guestPath, removeSaved: true)
                 )
                 dismiss()
             } catch {

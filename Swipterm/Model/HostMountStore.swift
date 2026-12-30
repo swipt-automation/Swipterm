@@ -130,7 +130,7 @@ nonisolated struct HostMount: Equatable, Hashable, Identifiable, Sendable {
     }
 }
 
-nonisolated enum HostMountError: LocalizedError {
+nonisolated enum HostMountError: OperationFailure {
     case invalidHostPath(String)
     case invalidGuestPath(String)
     case alreadyMounted(String)
@@ -140,6 +140,27 @@ nonisolated enum HostMountError: LocalizedError {
     case inaccessibleToMacOS
     case startupFailures([String: String])
     case recoveryFailed(cause: any Error, action: String, path: String, recovery: any Error)
+
+    var errorCode: String {
+        switch self {
+        case .invalidHostPath: "invalid_host_path"
+        case .invalidGuestPath: "invalid_guest_path"
+        case .alreadyMounted: OperationError.Code.alreadyExists.rawValue
+        case .notMounted: OperationError.Code.notMounted.rawValue
+        case .ambiguousHostPath: OperationError.Code.ambiguous.rawValue
+        case .notADirectory: OperationError.Code.invalidArgument.rawValue
+        case .inaccessibleToMacOS: OperationError.Code.permissionDenied.rawValue
+        case .startupFailures: "mount_startup_failed"
+        case .recoveryFailed: "mount_recovery_failed"
+        }
+    }
+
+    var underlyingError: (any Error)? {
+        switch self {
+        case let .recoveryFailed(cause, _, _, _): cause
+        default: nil
+        }
+    }
 
     var errorDescription: String? {
         switch self {
@@ -357,9 +378,6 @@ final class HostMountStore {
         activeMounts = state.mounted
         activeLeases = state.takeLeases()
         bootFailures = state.failures
-        if !bootFailures.isEmpty {
-            AlertState.report(String(localized: "Couldn’t Mount Directory"), error: HostMountError.startupFailures(bootFailures))
-        }
 
         if !state.refreshed.isEmpty {
             let refreshedRecords = state.refreshed.map { item in
@@ -405,44 +423,95 @@ final class HostMountStore {
     }
 
     func mount(_ item: HostMount, persist: Bool) async throws {
-        if let existing = activeMounts.first(where: { $0.guestPath == item.guestPath }) {
-            guard existing.hostPath == item.hostPath, existing.isReadOnly == item.isReadOnly, persist else {
+        try await Trace.span("HostMountStore.mount", layer: "store", inputs: [
+            TraceAttribute("host", .string(item.hostPath)),
+            TraceAttribute("guest", .string(item.guestPath)),
+            TraceAttribute("read_only", .bool(item.isReadOnly)),
+            TraceAttribute("persist", .bool(persist)),
+        ]) {
+            Trace.target("mount", id: item.guestPath, name: item.displayHost)
+            if let existing = activeMounts.first(where: { $0.guestPath == item.guestPath }) {
+                guard existing.hostPath == item.hostPath, existing.isReadOnly == item.isReadOnly, persist else {
+                    throw HostMountError.alreadyMounted(item.guestPath)
+                }
+                Trace.decision("mount_mode", outcome: "persist_existing")
+                try await save(item, replacing: item.guestPath)
+                return
+            }
+            if persist, savedMounts.contains(where: { $0.guestPath == item.guestPath }) {
                 throw HostMountError.alreadyMounted(item.guestPath)
             }
-            try await save(item, replacing: item.guestPath)
-            return
+            try await replace(at: item.guestPath, with: item, persist: persist)
         }
-        if persist, savedMounts.contains(where: { $0.guestPath == item.guestPath }) {
-            throw HostMountError.alreadyMounted(item.guestPath)
-        }
-        try await replace(at: item.guestPath, with: item, persist: persist)
     }
 
     func update(from originalGuestPath: String, to item: HostMount) async throws {
-        if item.guestPath != originalGuestPath {
-            if savedMounts.contains(where: { $0.guestPath == item.guestPath }) {
-                throw HostMountError.alreadyMounted(item.guestPath)
-            }
-            if let existing = activeMounts.first(where: { $0.guestPath == item.guestPath }) {
-                guard existing.hostPath == item.hostPath, existing.isReadOnly == item.isReadOnly,
-                      !activeMounts.contains(where: { $0.guestPath == originalGuestPath })
-                else {
+        try await Trace.span("HostMountStore.update", layer: "store", inputs: [
+            TraceAttribute("from", .string(originalGuestPath)),
+            TraceAttribute("guest", .string(item.guestPath)),
+            TraceAttribute("read_only", .bool(item.isReadOnly)),
+        ]) {
+            Trace.target("mount", id: item.guestPath, name: item.displayHost)
+            if item.guestPath != originalGuestPath {
+                if savedMounts.contains(where: { $0.guestPath == item.guestPath }) {
                     throw HostMountError.alreadyMounted(item.guestPath)
                 }
-                try await save(existing, replacing: originalGuestPath)
-                return
+                if let existing = activeMounts.first(where: { $0.guestPath == item.guestPath }) {
+                    guard existing.hostPath == item.hostPath, existing.isReadOnly == item.isReadOnly,
+                          !activeMounts.contains(where: { $0.guestPath == originalGuestPath })
+                    else {
+                        throw HostMountError.alreadyMounted(item.guestPath)
+                    }
+                    try await save(existing, replacing: originalGuestPath)
+                    return
+                }
             }
+            try await replace(at: originalGuestPath, with: item, persist: true)
         }
-        try await replace(at: originalGuestPath, with: item, persist: true)
+    }
+
+    func retry(guestPath: String? = nil) async throws -> [Entry] {
+        try await Trace.span("HostMountStore.retry", layer: "store", inputs: [
+            TraceAttribute("guest", guestPath.map(TraceValue.string) ?? .null),
+        ]) {
+            guard runtime != nil else {
+                throw ContainerError.noMachine
+            }
+            let targets: [HostMount]
+            if let guestPath {
+                guard let saved = savedMounts.first(where: { $0.guestPath == guestPath }) else {
+                    throw HostMountError.notMounted(guestPath)
+                }
+                targets = [saved]
+            } else {
+                let activePaths = Set(activeMounts.map(\.guestPath))
+                targets = savedMounts.filter { bootFailures[$0.guestPath] != nil || !activePaths.contains($0.guestPath) }
+            }
+            Trace.decision("retry_count", outcome: String(targets.count))
+            for saved in targets {
+                Trace.target("mount", id: saved.guestPath, name: saved.displayHost)
+                try await replace(at: saved.guestPath, with: saved, persist: true)
+            }
+            if let guestPath {
+                return entries.filter { $0.mount.guestPath == guestPath }
+            }
+            return entries
+        }
     }
 
     func unmount(guestPath: String, removeSaved: Bool) async throws {
-        let isMounted = activeMounts.contains { $0.guestPath == guestPath }
-        let isSaved = savedMounts.contains { $0.guestPath == guestPath }
-        guard isMounted || (removeSaved && isSaved) else {
-            throw HostMountError.notMounted(guestPath)
+        try await Trace.span("HostMountStore.unmount", layer: "store", inputs: [
+            TraceAttribute("guest", .string(guestPath)),
+            TraceAttribute("remove_saved", .bool(removeSaved)),
+        ]) {
+            Trace.target("mount", id: guestPath)
+            let isMounted = activeMounts.contains { $0.guestPath == guestPath }
+            let isSaved = savedMounts.contains { $0.guestPath == guestPath }
+            guard isMounted || (removeSaved && isSaved) else {
+                throw HostMountError.notMounted(guestPath)
+            }
+            try await replace(at: guestPath, with: nil, persist: removeSaved)
         }
-        try await replace(at: guestPath, with: nil, persist: removeSaved)
     }
 
     private func replace(at path: String, with item: HostMount?, persist: Bool) async throws {
