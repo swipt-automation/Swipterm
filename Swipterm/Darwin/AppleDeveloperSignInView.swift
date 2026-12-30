@@ -37,7 +37,7 @@
             if let phone {
                 verificationNotice = String(localized: "A verification code was sent to \(phone.displayNumber).")
             } else {
-                verificationNotice = String(localized: "A verification code was sent to your trusted devices.")
+                verificationNotice = String(localized: "Enter the verification code sent to your other devices.")
             }
         }
 
@@ -220,7 +220,7 @@
                             }
 
                             Section {
-                                Button("Resend Code") { submitVerification(.resend, to: reply) }
+                                Button("Send Another Code") { submitVerification(.resend, to: reply) }
                                 if allowSMS {
                                     Button("Send Text Message") { submitVerification(.sms, to: reply) }
                                 }
@@ -275,7 +275,8 @@
                     guard revision > 0 else { return }
                     code = ""
                     alert = AlertState(
-                        title: String(localized: "Incorrect verification code."),
+                        title: String(localized: "Verification Failed"),
+                        message: String(localized: "The code you entered was not valid."),
                         actions: [
                             .init(label: String(localized: "OK"), role: .cancel) {
                                 focusedField = .code
@@ -422,7 +423,7 @@
                     session = nil
                     code = ""
                     guard !(error is CancellationError) else { return }
-                    alert = AlertState(String(localized: "Couldn’t Sign In"), errorMessage: error.diagnosticMessage)
+                    alert = AlertState(String(localized: "Unable to Sign In"), errorMessage: error.diagnosticMessage)
                 }
             }
         }

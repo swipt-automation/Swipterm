@@ -268,7 +268,7 @@
                 do {
                     try await store.portal(for: account).downloadManualProfiles(for: team)
                 } catch {
-                    alert = AlertState(String(localized: "Couldn’t Download Provisioning Profiles"), errorMessage: error.diagnosticMessage)
+                    alert = AlertState(String(localized: "Error Downloading Profiles"), errorMessage: error.diagnosticMessage)
                 }
             }
         }
