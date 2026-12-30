@@ -60,7 +60,7 @@
         func makeWorkers() async throws -> DarwinWorkers {
             if let configurationFailure { throw configurationFailure }
             let signer = try await DeveloperCertificateStore.shared.requireSigner()
-            return try DarwinWorkers(
+            return DarwinWorkers(
                 launcher: launcher!,
                 signer: signer,
                 jit: ExtensionJIT.shared,

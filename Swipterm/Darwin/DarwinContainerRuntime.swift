@@ -233,11 +233,15 @@
         }
     }
 
-    nonisolated final class DarwinPortHandoff: DevicePortHandoff, @unchecked Sendable {
+    final nonisolated class DarwinPortHandoff: DevicePortHandoff, @unchecked Sendable {
         private weak var runtime: DarwinRuntime?
 
         init(runtime: DarwinRuntime) {
             self.runtime = runtime
+        }
+
+        func setPortBindings(_ bindings: [(udp: Bool, guestPort: UInt16, hostPort: UInt16)]) {
+            runtime?.setPortBindings(bindings)
         }
 
         func handoffTCP(devicePort: UInt16, fileDescriptor: Int32) throws {
