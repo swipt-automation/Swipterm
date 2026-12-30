@@ -1,6 +1,18 @@
 #if DEBUG || SIDELOAD
     import SwiftUI
 
+    private extension XcodeCertificate.Status {
+        var title: LocalizedStringKey? {
+            switch self {
+            case .valid: nil
+            case .missingPrivateKey: "Missing Private Key"
+            case .revoked: "Revoked"
+            case .expired: "Expired"
+            case .notInKeychain: "Not in Keychain"
+            }
+        }
+    }
+
     struct XcodeCertificatesView: View {
         let store: XcodeStore
         let account: String
@@ -23,11 +35,7 @@
                         Section {
                             ForEach(groups[type]!) { certificate in
                                 NavigationLinkCompat(value: XcodeRoute.certificate(account, team, certificate), path: $path) {
-                                    CertificateLabel(
-                                        name: certificate.machine.isEmpty ? certificate.name : certificate.machine,
-                                        expires: certificate.expires,
-                                        installed: certificate.installed
-                                    )
+                                    CertificateLabel(certificate: certificate)
                                 }
                             }
                         } header: {
@@ -41,7 +49,7 @@
                     ProgressView()
                 } else if let certificates, certificates.items.isEmpty {
                     ContentUnavailableViewCompat(
-                        title: certificates.warning == nil ? "No Certificates" : "Unavailable",
+                        title: certificates.warning == nil ? "No Signing Certificates" : "Unavailable",
                         systemImage: "checkmark.seal"
                     )
                 }
@@ -127,7 +135,7 @@
                 Section {
                     LabeledContentCompat("Name", value: certificate.name)
                     if !certificate.creator.isEmpty {
-                        LabeledContentCompat("Created By", value: certificate.creator)
+                        LabeledContentCompat("Creator", value: certificate.creator)
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Serial Number")
@@ -137,20 +145,16 @@
                             .textSelection(.enabled)
                     }
                     if certificate.issued.timeIntervalSince1970 > 0 {
-                        LabeledContentCompat("Issue Date") {
+                        LabeledContentCompat("Date Created") {
                             Text(certificate.issued, format: .dateTime.year().month().day())
                         }
                     }
                     LabeledContentCompat("Expiration Date") {
                         Text(certificate.expires, format: .dateTime.year().month().day())
                     }
-                    LabeledContentCompat("Status") {
-                        if certificate.expires < Date() {
-                            Text("Expired")
-                        } else if certificate.installed {
-                            Text("Installed")
-                        } else {
-                            Text("Not Installed")
+                    if let status = certificate.status.title {
+                        LabeledContentCompat("Status") {
+                            Text(status)
                         }
                     }
                 }
@@ -196,23 +200,19 @@
     }
 
     private struct CertificateLabel: View {
-        let name: String
-        let expires: Date
-        let installed: Bool
-
-        private var detail: String {
-            if expires < Date() { return String(localized: "Expired") }
-            return String(localized: "Expires \(expires.formatted(date: .abbreviated, time: .omitted))")
-        }
+        let certificate: XcodeCertificate
 
         var body: some View {
             HStack(spacing: 12) {
-                XcodeLabel(title: name, detail: detail)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if installed {
+                XcodeLabel(
+                    title: certificate.title.isEmpty ? certificate.name : certificate.title,
+                    detail: String(localized: "Expires \(certificate.expires.formatted(date: .abbreviated, time: .omitted))")
+                )
+                .lineLimit(1)
+                .truncationMode(.middle)
+                if let status = certificate.status.title {
                     Spacer(minLength: 0)
-                    Text("Installed")
+                    Text(status)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .layoutPriority(1)

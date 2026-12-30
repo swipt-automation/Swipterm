@@ -14,8 +14,8 @@
         let kind: Kind
     }
 
-    nonisolated struct XcodeCertificateList: Decodable {
-        struct CreationType: Decodable, Identifiable {
+    nonisolated struct XcodeCertificateList: Codable, Sendable {
+        struct CreationType: Codable, Identifiable, Sendable {
             let id: String
             let name: String
         }
@@ -25,16 +25,31 @@
         let warning: String?
     }
 
-    nonisolated struct XcodeCertificate: Decodable, Hashable, Identifiable {
+    nonisolated struct XcodeCertificate: Codable, Hashable, Identifiable, Sendable {
+        /// Raw values of -[IDEManageCertificatesItem state].
+        enum Status: Int, Codable, Sendable {
+            case valid, missingPrivateKey, revoked, expired, notInKeychain
+
+            var codeName: String {
+                switch self {
+                case .valid: "valid"
+                case .missingPrivateKey: "missing_private_key"
+                case .revoked: "revoked"
+                case .expired: "expired"
+                case .notInKeychain: "not_in_keychain"
+                }
+            }
+        }
+
         let id: String
         let type: String
         let typeName: String
         let name: String
+        let title: String
         let creator: String
-        let machine: String
         let issued: Date
         let expires: Date
-        let installed: Bool
+        let status: Status
         let canRevoke: Bool
     }
 

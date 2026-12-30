@@ -34,18 +34,18 @@
 - (BOOL)revokeWithSession:(NSObject *)session error:(NSError **)error;
 - (NSObject *)serialNumber;
 - (NSString *)serialNumberString;
-- (NSString *)creatorName;
-- (NSString *)machineName;
+- (instancetype)initWithSerialNumber:(NSObject *)serialNumber certificateType:(NSObject *)type;
+- (void)updateWithPortalCertificate:(NSObject *)portal localCertificate:(NSObject *)local;
+- (NSUInteger)state;
+- (NSString *)creator;
+- (NSDate *)dateCreated;
 + (instancetype)defaultCertificateManager;
 - (NSSet *)signingCertificates;
 - (NSObject *)signingCertificate;
 - (NSString *)portalTeamID;
 - (NSObject *)portalCertificateType;
 - (BOOL)isManaged;
-- (BOOL)isIdentity;
 - (NSString *)commonName;
-- (NSString *)trimmedName;
-- (NSDate *)issueDate;
 - (NSDate *)expirationDate;
 + (NSArray *)profilesWithSession:(NSObject *)session team:(NSObject *)team error:(NSError **)error;
 - (NSString *)UUID;
@@ -177,14 +177,18 @@ static NSArray *certificates(NSObject *portal, NSObject *session, NSObject *team
     return specific ?: all;
 }
 
-static NSDictionary *certificateDetails(NSObject *type, NSObject *certificate, NSObject *signing, BOOL canRevoke) {
+static NSDictionary *certificateDetails(NSObject *type, NSObject *certificate, NSObject *local, BOOL canRevoke) {
+    NSObject *serialNumber = (certificate ?: local).serialNumber;
+    NSObject *item = [[xcodeClass(@"IDEManageCertificatesItem") alloc] initWithSerialNumber:serialNumber certificateType:type];
+    [item updateWithPortalCertificate:certificate localCertificate:local];
+    NSObject *signing = local ?: certificate.signingCertificate;
     return @{
-        @"id": (certificate ?: signing).serialNumber.serialNumberString, @"type": type.identifier,
+        @"id": serialNumber.serialNumberString, @"type": type.identifier,
         @"typeName": type.name, @"name": signing.commonName ?: certificate.name ?: type.name,
-        @"creator": certificate.creatorName ?: signing.trimmedName ?: @"", @"machine": certificate.machineName ?: @"",
-        @"issued": @(signing.issueDate.timeIntervalSince1970),
+        @"title": item.name ?: @"", @"creator": item.creator ?: @"",
+        @"issued": @(item.dateCreated.timeIntervalSince1970),
         @"expires": @((certificate.expirationDate ?: signing.expirationDate).timeIntervalSince1970),
-        @"installed": @(signing.isIdentity), @"canRevoke": @(canRevoke),
+        @"status": @(item.state), @"canRevoke": @(canRevoke),
     };
 }
 
@@ -196,7 +200,9 @@ static NSDictionary *manageCertificates(NSObject *session, NSObject *team, NSArr
         NSMutableArray *creationTypes = [NSMutableArray array];
         NSString *warning = nil;
         NSObject *manager = [xcodeClass(@"DVTSigningCertificateManager") defaultCertificateManager];
+        NSMutableDictionary *local = [NSMutableDictionary dictionary];
         for (NSObject *signing in manager.signingCertificates) {
+            if (signing.serialNumber.serialNumberString.length) local[signing.serialNumber.serialNumberString] = signing;
             if (![signing.portalTeamID isEqual:team.teamID] || signing.isManaged) continue;
             NSObject *type = signing.portalCertificateType;
             if (!type || !signing.serialNumber.serialNumberString.length) continue;
@@ -212,7 +218,8 @@ static NSDictionary *manageCertificates(NSObject *session, NSObject *team, NSArr
             }
             BOOL canRevoke = [team.memberInformation.permissions canRevokeCertificatesOfType:type];
             for (NSObject *certificate in remote) {
-                items[certificate.serialNumber.serialNumberString] = certificateDetails(type, certificate, certificate.signingCertificate, canRevoke);
+                NSString *serial = certificate.serialNumber.serialNumberString;
+                items[serial] = certificateDetails(type, certificate, local[serial], canRevoke);
             }
         }
         return @{@"items": items.allValues, @"creationTypes": creationTypes, @"warning": warning ?: NSNull.null};
