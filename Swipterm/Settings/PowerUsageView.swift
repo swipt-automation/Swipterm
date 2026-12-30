@@ -11,7 +11,7 @@ struct PowerUsageView: View {
         let value: Double
     }
 
-    @Environment(ContainerSystem.self) private var system
+    @Environment(\.appServices) private var services
     @Environment(PowerUsageStore.self) private var powerUsage
 
     @State private var range: PowerUsageRange = .day
@@ -41,7 +41,7 @@ struct PowerUsageView: View {
                         Button(role: .destructive) {
                             Task {
                                 do {
-                                    try await system.resetPowerUsage()
+                                    _ = try await services.perform(PowerResetOperation.self)
                                     selectedBucketStart = nil
                                 } catch {
                                     alert = AlertState(String(localized: "Reset Statistics"), errorMessage: error.diagnosticMessage)
@@ -65,9 +65,16 @@ struct PowerUsageView: View {
             .onChangeCompat(of: powerUsage.samplingFailure?.diagnosticMessage) { refresh() }
             .task(id: attempt) {
                 do {
-                    try await system.flushPowerUsage()
+                    let result = try await services.perform(
+                        PowerStatusOperation.self,
+                        input: .init(
+                            range: range,
+                            selectedBucketStart: selectedBucketStart,
+                            flushRuntime: true
+                        )
+                    )
                     guard !Task.isCancelled else { return }
-                    snapshot = try powerUsage.snapshot(range: range, selectedBucket: selectedBucketStart)
+                    snapshot = result.snapshot
                 } catch {
                     if !Task.isCancelled { showFailure(error) }
                 }
@@ -77,10 +84,22 @@ struct PowerUsageView: View {
 
     private func refresh() {
         guard snapshot != nil else { return }
-        do {
-            snapshot = try powerUsage.snapshot(range: range, selectedBucket: selectedBucketStart)
-        } catch {
-            showFailure(error)
+        let currentRange = range
+        let currentBucket = selectedBucketStart
+        Task {
+            do {
+                let result = try await services.perform(
+                    PowerStatusOperation.self,
+                    input: .init(
+                        range: currentRange,
+                        selectedBucketStart: currentBucket,
+                        flushRuntime: false
+                    )
+                )
+                snapshot = result.snapshot
+            } catch {
+                showFailure(error)
+            }
         }
     }
 

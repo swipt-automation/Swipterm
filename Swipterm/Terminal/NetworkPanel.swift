@@ -5,6 +5,7 @@ import SwiptermKit
 struct NetworkPanel: View {
     let monitor: NetworkMonitor
 
+    @Environment(\.appServices) private var services
     @State private var alert: AlertState?
 
     var body: some View {
@@ -25,9 +26,7 @@ struct NetworkPanel: View {
                                             entry.port.isForwarded && entry.port.failure == nil
                                         } set: { enabled in
                                             if !enabled {
-                                                if case let .failed(message) = monitor.setForwarding(entry.port.id, enabled: false) {
-                                                    alert = AlertState(String(localized: "Couldn’t Stop Port Forwarding"), errorMessage: message)
-                                                }
+                                                unforward(entry.port.id)
                                             } else if entry.port.id.conflictsWithSystem {
                                                 alert = AlertState(
                                                     title: String(localized: "May Conflict with iOS"),
@@ -65,8 +64,33 @@ struct NetworkPanel: View {
     }
 
     private func forward(_ port: ContainerPort) {
-        if let failure = monitor.setForwarding(port, enabled: true) {
-            Task { showFailures([(port, failure)]) }
+        Task {
+            do {
+                _ = try await services.perform(
+                    PortForwardOperation.self,
+                    input: .init(ports: [port])
+                )
+            } catch {
+                let classified = OperationError.classify(error)
+                if classified.errorCode == OperationError.Code.busy.rawValue {
+                    showFailures([(port, .addressInUse)])
+                } else {
+                    alert = AlertState(String(localized: "Couldn’t Forward Port"), errorMessage: classified.message)
+                }
+            }
+        }
+    }
+
+    private func unforward(_ port: ContainerPort) {
+        Task {
+            do {
+                _ = try await services.perform(
+                    PortUnforwardOperation.self,
+                    input: .init(ports: [port])
+                )
+            } catch {
+                alert = AlertState(String(localized: "Couldn’t Stop Port Forwarding"), errorMessage: error.diagnosticMessage)
+            }
         }
     }
 
