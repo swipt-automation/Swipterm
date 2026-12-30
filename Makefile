@@ -21,7 +21,7 @@ define reuse_assets
 $(if $(ASSETS_CAR),if [ -f $(ASSETS_CAR) ]; then cp $(ASSETS_CAR) $(1)/Assets.car; else cp $(1)/Assets.car $(ASSETS_CAR); fi)
 endef
 
-XCODE_TARGETS := build_ios build_ios_ipa build_ios_jailbreak build_ios_simulator release_ios archive_ios upload_ios export_ios archive_sideload archive_jailbreak ipa tipa deb dist archive_ios_ipa archive_nightly
+XCODE_TARGETS := build_ios build_ios_ipa build_ios_jailbreak release_ios archive_ios upload_ios export_ios archive_sideload archive_jailbreak ipa tipa deb dist archive_ios_ipa archive_nightly
 
 ifeq (,$(XCODE_BUILD_LOCKED)$(findstring n,$(firstword -$(MAKEFLAGS))))
 XCODE_GOALS := $(filter $(XCODE_TARGETS),$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL)))
@@ -45,9 +45,6 @@ build_ios_jailbreak:
 	xcodebuild build -skipMacroValidation $(XCODEBUILD_CACHE_FLAGS) $(DEBUG_SETTINGS) $(XCODEBUILD_FLAGS) -scheme Swipterm-Sideload -configuration Debug -destination 'generic/platform=iOS' \
 		CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO SWIPTERM_JAILBREAK_CONDITION=JAILBREAK $(XCODEBUILD_LOG)
 	go run ./internal/cmd/ci package_debug app $(DEBUG_PRODUCTS)
-
-build_ios_simulator:
-	xcodebuild build -skipMacroValidation $(XCODEBUILD_CACHE_FLAGS) $(DEBUG_SETTINGS) $(XCODEBUILD_FLAGS) -scheme Swipterm -configuration Debug -destination 'generic/platform=iOS Simulator' $(XCODEBUILD_SUMMARY)
 
 release_ios: archive_ios upload_ios
 

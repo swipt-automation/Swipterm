@@ -6,13 +6,7 @@
     nonisolated enum UnsandboxedPlatform {
         private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "platform")
 
-        static let isActive: Bool = {
-            #if targetEnvironment(simulator)
-                return false
-            #else
-                return AppEntitlements.value(for: "com.apple.private.security.no-sandbox") as? Bool == true
-            #endif
-        }()
+        static let isActive = AppEntitlements.value(for: "com.apple.private.security.no-sandbox") as? Bool == true
 
         private static let settleQueue = DispatchQueue(label: "io.nekohasekai.swipterm.memorystatus", qos: .utility)
 

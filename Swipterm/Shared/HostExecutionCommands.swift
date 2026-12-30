@@ -6,14 +6,6 @@
     nonisolated enum HostExecution {
         private static let terminalHelperFlag = "--swipterm-host-terminal"
 
-        static var isAvailable: Bool {
-            #if targetEnvironment(simulator)
-                true
-            #else
-                UnsandboxedPlatform.isActive
-            #endif
-        }
-
         static let searchPath = [JailbreakRoot.directory, ""].compactMap(\.self).flatMap { root in
             ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"].map { JailbreakRoot.shellPath(root + $0) }
         }.joined(separator: ":")
@@ -44,9 +36,6 @@
             guard CommandLine.argc > 3, String(cString: argv[1]!) == terminalHelperFlag else {
                 return
             }
-            #if targetEnvironment(simulator)
-                unsetenv("DYLD_ROOT_PATH")
-            #endif
             if tcgetsid(STDIN_FILENO) != getpid(), ioctl(STDIN_FILENO, TIOCSCTTY) != 0 {
                 let code = errno
                 fputs("swipterm host: ioctl(stdin, TIOCSCTTY): \(POSIXError.message(code))\n", stderr)
@@ -180,16 +169,12 @@
                 throw error
             }
             let helper = Bundle.main.executablePath!
-            var helperEnvironment = environment
-            #if targetEnvironment(simulator)
-                helperEnvironment["DYLD_ROOT_PATH"] = ProcessInfo.processInfo.environment["DYLD_ROOT_PATH"]
-            #endif
             let pid: pid_t
             do {
                 pid = try spawn(
                     helper,
                     arguments: [helper, terminalHelperFlag, executable] + arguments,
-                    environment: helperEnvironment,
+                    environment: environment,
                     directory: directory,
                     flags: POSIX_SPAWN_SETSID
                 ) { actions in
@@ -496,7 +481,7 @@
         }
 
         static func perform(_ input: Input, context: OperationContext) async throws -> RawExitOutput {
-            guard HostExecution.isAvailable else {
+            guard UnsandboxedPlatform.isActive else {
                 throw OperationError(.unsupportedPlatform, "host command execution is unavailable on this platform")
             }
             guard let invocation = context.invocation else {

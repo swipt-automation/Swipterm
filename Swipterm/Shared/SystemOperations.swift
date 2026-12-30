@@ -10,7 +10,7 @@ nonisolated enum SystemOperations {
         AppearanceOperations.registerAll(on: registry)
 
         #if DEBUG || SIDELOAD
-            if HostExecution.isAvailable {
+            if UnsandboxedPlatform.isActive {
                 registry.register(HostCommandOperation.self)
             }
         #endif

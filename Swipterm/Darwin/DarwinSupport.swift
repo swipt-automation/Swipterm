@@ -16,34 +16,30 @@
         private let systemImage: URL
 
         private init?() {
-            #if targetEnvironment(simulator)
-                return nil
-            #else
-                guard let systemImage = DarwinSystem.imageURL else { return nil }
-                var applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                var systems = applicationSupport
-                if UnsandboxedPlatform.isActive {
-                    guard DarwinRuntime.isSupported else { return nil }
-                    extensions = nil
-                    storage = .unrestricted
+            guard let systemImage = DarwinSystem.imageURL else { return nil }
+            var applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            var systems = applicationSupport
+            if UnsandboxedPlatform.isActive {
+                guard DarwinRuntime.isSupported else { return nil }
+                extensions = nil
+                storage = .unrestricted
+            } else {
+                guard DarwinExtensionLauncher.isSupported else { return nil }
+                extensions = DarwinExtensionBackend()
+                if let shared = AppSigning.appGroup?.containerURL {
+                    storage = .shared(shared)
+                    applicationSupport = shared.appendingPathComponent("Library/Application Support", isDirectory: true)
+                    systems = shared
                 } else {
-                    guard DarwinExtensionLauncher.isSupported else { return nil }
-                    extensions = DarwinExtensionBackend()
-                    if let shared = AppSigning.appGroup?.containerURL {
-                        storage = .shared(shared)
-                        applicationSupport = shared.appendingPathComponent("Library/Application Support", isDirectory: true)
-                        systems = shared
-                    } else {
-                        storage = .unavailable
-                    }
+                    storage = .unavailable
                 }
-                self.systemImage = systemImage
-                runs = applicationSupport.appendingPathComponent("DarwinRun", isDirectory: true)
-                previousRuns = PreviousRuns(
-                    directory: runs,
-                    legacySystem: systems.appendingPathComponent("DarwinSystem", isDirectory: true)
-                )
-            #endif
+            }
+            self.systemImage = systemImage
+            runs = applicationSupport.appendingPathComponent("DarwinRun", isDirectory: true)
+            previousRuns = PreviousRuns(
+                directory: runs,
+                legacySystem: systems.appendingPathComponent("DarwinSystem", isDirectory: true)
+            )
         }
 
         func createVolume(at url: URL) async throws {

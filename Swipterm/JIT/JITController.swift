@@ -437,63 +437,59 @@
         }
 
         private nonisolated static var isDebugged: Bool {
-            #if !targetEnvironment(simulator)
-                if #available(iOS 26, *) {
-                    return false
-                }
-            #endif
+            if #available(iOS 26, *) {
+                return false
+            }
             return isTraced || isCodeSigningDebugged
         }
 
-        #if !targetEnvironment(simulator)
-            /// On iOS < 26, a child calling ptrace(PT_TRACE_ME) causes XNU to mark both child and parent CS_DEBUGGED.
-            nonisolated static func enableUnsandboxedJIT() {
-                let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-                guard let ptraceSymbol = dlsym(rtldDefault, "ptrace") else { return }
-                typealias PTrace = @convention(c) (CInt, pid_t, UnsafeMutableRawPointer?, CInt) -> CInt
-                let ptrace = unsafeBitCast(ptraceSymbol, to: PTrace.self)
+        /// On iOS < 26, a child calling ptrace(PT_TRACE_ME) causes XNU to mark both child and parent CS_DEBUGGED.
+        nonisolated static func enableUnsandboxedJIT() {
+            let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+            guard let ptraceSymbol = dlsym(rtldDefault, "ptrace") else { return }
+            typealias PTrace = @convention(c) (CInt, pid_t, UnsafeMutableRawPointer?, CInt) -> CInt
+            let ptrace = unsafeBitCast(ptraceSymbol, to: PTrace.self)
 
-                if CommandLine.argc == 2,
-                   let argument = CommandLine.unsafeArgv[1],
-                   String(cString: argument) == jitChildArgument
-                {
-                    _exit(ptrace(ptTraceMe, 0, nil, 0) == 0 ? 0 : 1)
-                }
-
-                if #available(iOS 26, *) {
-                    return
-                }
-                guard !isTraced, !isCodeSigningDebugged, UnsandboxedPlatform.isActive, let executable = CommandLine.unsafeArgv[0] else {
-                    return
-                }
-                var childArgument = Array(jitChildArgument.utf8CString)
-                var pid: pid_t = 0
-                let spawned = childArgument.withUnsafeMutableBufferPointer { buffer in
-                    var argv: [UnsafeMutablePointer<CChar>?] = [executable, buffer.baseAddress, nil]
-                    return posix_spawn(&pid, executable, nil, nil, &argv, currentEnviron())
-                }
-                guard spawned == 0 else {
-                    return
-                }
-                var status: CInt = 0
-                guard waitpid(pid, &status, WUNTRACED) == pid else {
-                    return
-                }
-                if (status & 0x7F) == 0x7F {
-                    _ = ptrace(ptDetach, pid, nil, 0)
-                    _ = kill(pid, SIGTERM)
-                    _ = waitpid(pid, nil, 0)
-                }
+            if CommandLine.argc == 2,
+               let argument = CommandLine.unsafeArgv[1],
+               String(cString: argument) == jitChildArgument
+            {
+                _exit(ptrace(ptTraceMe, 0, nil, 0) == 0 ? 0 : 1)
             }
 
-            private nonisolated static func currentEnviron() -> UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? {
-                guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_NSGetEnviron") else {
-                    return nil
-                }
-                typealias GetEnviron = @convention(c) () -> UnsafeMutablePointer<UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?>
-                return unsafeBitCast(symbol, to: GetEnviron.self)().pointee
+            if #available(iOS 26, *) {
+                return
             }
-        #endif
+            guard !isTraced, !isCodeSigningDebugged, UnsandboxedPlatform.isActive, let executable = CommandLine.unsafeArgv[0] else {
+                return
+            }
+            var childArgument = Array(jitChildArgument.utf8CString)
+            var pid: pid_t = 0
+            let spawned = childArgument.withUnsafeMutableBufferPointer { buffer in
+                var argv: [UnsafeMutablePointer<CChar>?] = [executable, buffer.baseAddress, nil]
+                return posix_spawn(&pid, executable, nil, nil, &argv, currentEnviron())
+            }
+            guard spawned == 0 else {
+                return
+            }
+            var status: CInt = 0
+            guard waitpid(pid, &status, WUNTRACED) == pid else {
+                return
+            }
+            if (status & 0x7F) == 0x7F {
+                _ = ptrace(ptDetach, pid, nil, 0)
+                _ = kill(pid, SIGTERM)
+                _ = waitpid(pid, nil, 0)
+            }
+        }
+
+        private nonisolated static func currentEnviron() -> UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>? {
+            guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_NSGetEnviron") else {
+                return nil
+            }
+            typealias GetEnviron = @convention(c) () -> UnsafeMutablePointer<UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?>
+            return unsafeBitCast(symbol, to: GetEnviron.self)().pointee
+        }
 
         private nonisolated static var isTraced: Bool {
             var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]

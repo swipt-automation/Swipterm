@@ -101,9 +101,6 @@
                     return udid
                 }
             }
-            if let simulatorUDID = environment["SIMULATOR_UDID"], !simulatorUDID.isEmpty {
-                return simulatorUDID
-            }
             if let gestaltUDID = mobileGestaltString("UniqueDeviceID"), !gestaltUDID.isEmpty {
                 UserDefaults.standard.set(gestaltUDID, forKey: persistedUDIDKey)
                 return gestaltUDID

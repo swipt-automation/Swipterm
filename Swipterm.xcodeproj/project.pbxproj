@@ -666,7 +666,6 @@
 				CODE_SIGN_ENTITLEMENTS = Swipterm/Sideload.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = P8XK3KHB48;
-				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				EXCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_DARWIN_PRODUCTS) SwipDebug*";
 				EXCLUDED_SOURCE_FILE_NAMES = (
 					"$(SWIPTERM_DARWIN_PRODUCTS)",
@@ -693,7 +692,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.nekohasekai.swipterm;
 				PRODUCT_NAME = Swipterm;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTED_PLATFORMS = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -716,7 +715,6 @@
 				CODE_SIGN_ENTITLEMENTS = Swipterm/Swipterm.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = P8XK3KHB48;
-				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				EXCLUDED_EXPLICIT_TARGET_DEPENDENCIES = "$(SWIPTERM_DARWIN_PRODUCTS) SwipDebug*";
 				EXCLUDED_SOURCE_FILE_NAMES = (
 					"$(SWIPTERM_DARWIN_PRODUCTS)",
@@ -743,7 +741,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.nekohasekai.swipterm;
 				PRODUCT_NAME = Swipterm;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTED_PLATFORMS = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -834,7 +832,6 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = P8XK3KHB48;
 				ENABLE_DEBUG_DYLIB = NO;
-				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DarwinWorker/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Swipterm;
@@ -844,7 +841,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "io.nekohasekai.swipterm.darwin-worker";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTED_PLATFORMS = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -858,7 +855,6 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = P8XK3KHB48;
 				ENABLE_DEBUG_DYLIB = NO;
-				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = DarwinWorker/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Swipterm;
@@ -868,7 +864,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "io.nekohasekai.swipterm.darwin-worker";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTED_PLATFORMS = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -879,7 +875,7 @@
 			buildSettings = {
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTED_PLATFORMS = iphoneos;
 			};
 			name = Debug;
 		};
@@ -888,7 +884,7 @@
 			buildSettings = {
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTED_PLATFORMS = iphoneos;
 			};
 			name = Release;
 		};
