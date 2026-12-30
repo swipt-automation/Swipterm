@@ -2,9 +2,12 @@ import Perception
 import SwiftUI
 
 struct GhosttyConfigurationView: View {
-    @Perception.Bindable var settings: AppSettings
+    let settings: AppSettings
+
+    @Environment(\.appServices) private var services
     @State private var lightPickerTheme: String?
     @State private var darkPickerTheme: String?
+    @State private var alert: AlertState?
 
     var body: some View {
         WithPerceptionTracking {
@@ -12,20 +15,20 @@ struct GhosttyConfigurationView: View {
                 schemeSection(
                     "Light Configuration",
                     scheme: .light,
-                    theme: $settings.lightTheme,
+                    currentTheme: settings.lightTheme,
                     pickerTheme: $lightPickerTheme,
                     defaultTheme: AppSettings.defaultLightTheme
                 )
                 schemeSection(
                     "Dark Configuration",
                     scheme: .dark,
-                    theme: $settings.darkTheme,
+                    currentTheme: settings.darkTheme,
                     pickerTheme: $darkPickerTheme,
                     defaultTheme: AppSettings.defaultDarkTheme
                 )
                 Section("Font Configuration") {
                     NavigationLink {
-                        FontPickerView(selection: $settings.fontFamily)
+                        FontPickerView()
                     } label: {
                         LabeledContentCompat("Font") {
                             if settings.fontFamily.isEmpty {
@@ -35,7 +38,15 @@ struct GhosttyConfigurationView: View {
                             }
                         }
                     }
-                    Stepper(value: $settings.fontSize, in: 8 ... 32, step: 1) {
+                    Stepper(
+                        value: Binding {
+                            settings.fontSize
+                        } set: { newSize in
+                            setFontSize(newSize)
+                        },
+                        in: 8 ... 32,
+                        step: 1
+                    ) {
                         LabeledContentCompat("Size") {
                             Text(Int(settings.fontSize), format: .number)
                                 .monospacedDigit()
@@ -45,38 +56,71 @@ struct GhosttyConfigurationView: View {
             }
             .navigationTitle("Ghostty Configuration")
             .navigationBarTitleDisplayMode(.inline)
+            .alert($alert)
         }
     }
 
     private func schemeSection(
         _ header: LocalizedStringKey,
         scheme: ThemePickerView.Scheme,
-        theme: Binding<String>,
+        currentTheme: String,
         pickerTheme: Binding<String?>,
         defaultTheme: String
     ) -> some View {
-        let isCustom = theme.wrappedValue.isEmpty
+        let isCustom = currentTheme.isEmpty
         return Section(header) {
             NavigationLink {
-                ThemePickerView(scheme: scheme, selection: theme)
+                ThemePickerView(scheme: scheme)
             } label: {
-                LabeledContentCompat("Theme", value: isCustom ? pickerTheme.wrappedValue ?? defaultTheme : theme.wrappedValue)
+                LabeledContentCompat("Theme", value: isCustom ? pickerTheme.wrappedValue ?? defaultTheme : currentTheme)
             }
             .disabled(isCustom)
             Toggle("Custom Configuration", isOn: Binding {
                 isCustom
             } set: { enabled in
+                let nextTheme: String
                 if enabled {
-                    pickerTheme.wrappedValue = theme.wrappedValue
-                    theme.wrappedValue = ""
+                    pickerTheme.wrappedValue = currentTheme
+                    nextTheme = "custom"
                 } else {
-                    theme.wrappedValue = pickerTheme.wrappedValue ?? defaultTheme
+                    nextTheme = pickerTheme.wrappedValue ?? defaultTheme
                 }
+                setTheme(nextTheme, scheme: scheme)
             })
             if isCustom {
                 NavigationLink("Edit Custom Configuration") {
                     EditGhosttyConfigView(scheme: scheme, settings: settings)
                 }
+            }
+        }
+    }
+
+    private func setTheme(_ selection: String, scheme: ThemePickerView.Scheme) {
+        Task {
+            do {
+                _ = try await services.perform(
+                    ThemeSetOperation.self,
+                    input: .init(
+                        selection: selection,
+                        applyLight: scheme == .light,
+                        applyDark: scheme == .dark
+                    )
+                )
+            } catch {
+                alert = AlertState(String(localized: "Ghostty Configuration"), errorMessage: error.diagnosticMessage)
+            }
+        }
+    }
+
+    private func setFontSize(_ size: Double) {
+        Task {
+            do {
+                _ = try await services.perform(
+                    FontSizeOperation.self,
+                    input: .init(size: size)
+                )
+            } catch {
+                alert = AlertState(String(localized: "Couldn’t Update Fonts"), errorMessage: error.diagnosticMessage)
             }
         }
     }

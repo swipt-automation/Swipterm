@@ -1,4 +1,5 @@
 import GhosttyTheme
+import Perception
 import SwiftUI
 
 struct ThemePickerView: View {
@@ -8,46 +9,50 @@ struct ThemePickerView: View {
     }
 
     private let scheme: Scheme
-    @Binding private var selection: String
     private let themes: [GhosttyThemeDefinition]
 
+    @Environment(\.appServices) private var services
     @State private var searchText = ""
+    @State private var alert: AlertState?
 
-    init(scheme: Scheme, selection: Binding<String>) {
+    init(scheme: Scheme) {
         self.scheme = scheme
-        _selection = selection
         themes = GhosttyThemeCatalog.allThemes
             .filter { $0.isDark == (scheme == .dark) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     var body: some View {
-        List {
-            if searchText.isEmpty {
-                ForEach(grouped, id: \.letter) { letter, themes in
-                    Section(letter) {
-                        ForEach(themes) { theme in
-                            themeRow(theme)
+        WithPerceptionTracking {
+            let selection = scheme == .dark ? services.settings.darkTheme : services.settings.lightTheme
+            List {
+                if searchText.isEmpty {
+                    ForEach(grouped, id: \.letter) { letter, themes in
+                        Section(letter) {
+                            ForEach(themes) { theme in
+                                themeRow(theme, selection: selection)
+                            }
+                        }
+                    }
+                } else {
+                    Section("Themes") {
+                        ForEach(themes.filter { $0.name.localizedCaseInsensitiveContains(searchText) }) { theme in
+                            themeRow(theme, selection: selection)
                         }
                     }
                 }
-            } else {
-                Section("Themes") {
-                    ForEach(themes.filter { $0.name.localizedCaseInsensitiveContains(searchText) }) { theme in
-                        themeRow(theme)
-                    }
-                }
             }
+            .searchable(text: $searchText)
+            .navigationTitle(scheme == .dark ? "Dark Theme" : "Light Theme")
+            .navigationBarTitleDisplayMode(.inline)
+            .alert($alert)
         }
-        .searchable(text: $searchText)
-        .navigationTitle(scheme == .dark ? "Dark Theme" : "Light Theme")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func themeRow(_ theme: GhosttyThemeDefinition) -> some View {
+    private func themeRow(_ theme: GhosttyThemeDefinition, selection: String) -> some View {
         let isSelected = selection == theme.name
         return Button {
-            selection = theme.name
+            select(theme.name)
         } label: {
             HStack(spacing: 12) {
                 swatch(theme, isSelected: isSelected)
@@ -62,6 +67,23 @@ struct ThemePickerView: View {
         .buttonStyle(.plain)
         .modifier(SeparatorFromRowEdge())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func select(_ name: String) {
+        Task {
+            do {
+                _ = try await services.perform(
+                    ThemeSetOperation.self,
+                    input: .init(
+                        selection: name,
+                        applyLight: scheme == .light,
+                        applyDark: scheme == .dark
+                    )
+                )
+            } catch {
+                alert = AlertState(String(localized: "Ghostty Configuration"), errorMessage: error.diagnosticMessage)
+            }
+        }
     }
 
     private func swatch(_ theme: GhosttyThemeDefinition, isSelected: Bool) -> some View {

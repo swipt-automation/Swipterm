@@ -3,8 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct FontPickerView: View {
-    @Binding var selection: String
-
+    @Environment(\.appServices) private var services
     @Environment(ImportedFontStore.self) private var fontStore
     @State private var families: [String] = []
     @State private var searchText = ""
@@ -15,15 +14,16 @@ struct FontPickerView: View {
 
     var body: some View {
         WithPerceptionTracking {
+            let selection = services.settings.fontFamily
             List {
                 if searchText.isEmpty {
                     Section {
-                        familyRow(name: "", label: Text("Follow Theme"))
+                        familyRow(name: "", selection: selection, label: Text("Follow Theme"))
                     }
                     if hasImportedFonts {
                         Section("Imported") {
                             ForEach(fontStore.fonts) { font in
-                                familyRow(name: font.familyName, label: Text(font.familyName))
+                                familyRow(name: font.familyName, selection: selection, label: Text(font.familyName))
                             }
                             .onDelete { offsets in
                                 let targets = offsets.map { fontStore.fonts[$0].fileURL }
@@ -49,14 +49,14 @@ struct FontPickerView: View {
                     ForEach(grouped, id: \.letter) { letter, families in
                         Section(letter) {
                             ForEach(families, id: \.self) { family in
-                                familyRow(name: family, label: Text(family))
+                                familyRow(name: family, selection: selection, label: Text(family))
                             }
                         }
                     }
                 } else {
                     Section("Fonts") {
                         ForEach(filteredFamilies, id: \.self) { family in
-                            familyRow(name: family, label: Text(family))
+                            familyRow(name: family, selection: selection, label: Text(family))
                         }
                     }
                 }
@@ -90,14 +90,16 @@ struct FontPickerView: View {
             .alert($alert)
             .task { await loadFonts() }
             .onChangeCompat(of: fontStore.fonts, initial: true) { _ in
-                families = HostCommands.monospaceFontFamilies()
+                families = ImportedFontStore.monospaceFontFamilies()
             }
             .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.font], allowsMultipleSelection: true) { result in
                 Task {
                     do {
-                        for url in try result.get() {
-                            try await fontStore.importFile(from: url)
-                        }
+                        let urls = try result.get()
+                        _ = try await services.perform(
+                            FontImportOperation.self,
+                            input: .init(sources: urls.map(FontImportOperation.Source.hostURL), activate: false)
+                        )
                     } catch {
                         alert = AlertState(String(localized: "Couldn’t Update Fonts"), errorMessage: error.diagnosticMessage)
                     }
@@ -112,7 +114,7 @@ struct FontPickerView: View {
 
     private func loadFonts() async {
         do {
-            try await fontStore.bootstrap()
+            _ = try await services.perform(FontBootstrapOperation.self)
         } catch {
             guard !Task.isCancelled else { return }
             alert = AlertState(String(localized: "Couldn’t Update Fonts"), errorMessage: error.diagnosticMessage, actions: [
@@ -123,12 +125,9 @@ struct FontPickerView: View {
         }
     }
 
-    private func familyRow(name: String, label: Text) -> some View {
+    private func familyRow(name: String, selection: String, label: Text) -> some View {
         Button {
-            selection = name
-            if selection == name {
-                dismiss()
-            }
+            selectFont(name)
         } label: {
             HStack {
                 label
@@ -143,6 +142,20 @@ struct FontPickerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private func selectFont(_ name: String) {
+        Task {
+            do {
+                _ = try await services.perform(
+                    FontUseOperation.self,
+                    input: .init(family: name.isEmpty ? "theme" : name)
+                )
+                dismiss()
+            } catch {
+                alert = AlertState(String(localized: "Couldn’t Update Fonts"), errorMessage: error.diagnosticMessage)
+            }
+        }
     }
 
     private var filteredFamilies: [String] {
@@ -162,16 +175,16 @@ struct FontPickerView: View {
     }
 
     private func deleteImported(_ targets: [URL]) async {
-        for url in targets {
-            do {
-                try await fontStore.delete(url)
-            } catch {
-                alert = AlertState(String(localized: "Couldn’t Update Fonts"), errorMessage: error.diagnosticMessage)
-                return
+        do {
+            _ = try await services.perform(
+                FontRemoveOperation.self,
+                input: .init(target: .urls(targets))
+            )
+            if !hasImportedFonts, editMode.isEditing {
+                withAnimation { editMode = .inactive }
             }
-        }
-        if !hasImportedFonts, editMode.isEditing {
-            withAnimation { editMode = .inactive }
+        } catch {
+            alert = AlertState(String(localized: "Couldn’t Update Fonts"), errorMessage: error.diagnosticMessage)
         }
     }
 }

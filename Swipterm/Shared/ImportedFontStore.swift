@@ -1,11 +1,13 @@
 import CoreText
 import Foundation
 import Perception
+import UIKit
 
 @Perceptible
 final class ImportedFontStore {
     private(set) var fonts: [ImportedFont] = []
     private(set) var unavailable: [UnavailableFont] = []
+    private(set) var loadFailure: (any Error)?
 
     private let files = ImportedFontFiles()
     @PerceptionIgnored private var bootstrapTask: Task<Void, any Error>?
@@ -15,6 +17,16 @@ final class ImportedFontStore {
         self.settings = settings
     }
 
+    static func monospaceFontFamilies() -> [String] {
+        UIFont.familyNames
+            .filter { family in
+                UIFont.fontNames(forFamilyName: family).contains { name in
+                    UIFont(name: name, size: 12)?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true
+                }
+            }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     func bootstrap() async throws {
         if let bootstrapTask {
             try await bootstrapTask.value
@@ -22,11 +34,12 @@ final class ImportedFontStore {
         }
         let task = Task {
             do {
-                (fonts, unavailable) = try await files.load()
-                for failure in unavailable {
-                    AlertState.report(String(localized: "Couldn’t Load Font"), error: failure)
+                (fonts, unavailable) = try await Trace.span("ImportedFontStore.load", layer: "store") {
+                    try await files.load()
                 }
+                loadFailure = nil
             } catch {
+                loadFailure = error
                 bootstrapTask = nil
                 throw error
             }
@@ -38,47 +51,57 @@ final class ImportedFontStore {
     @discardableResult
     func importFile(from sourceURL: URL) async throws -> ImportedFont {
         try await bootstrap()
-        do {
-            let font = try await files.install(from: sourceURL)
-            fonts.append(font)
-            fonts.sort { $0.familyName.localizedCaseInsensitiveCompare($1.familyName) == .orderedAscending }
-            return font
-        } catch let failure as UnavailableFont {
-            unavailable.append(failure)
-            throw failure
+        return try await Trace.span("ImportedFontStore.importFile", layer: "store", inputs: [
+            TraceAttribute("file", .string(sourceURL.lastPathComponent)),
+        ]) {
+            do {
+                let font = try await files.install(from: sourceURL)
+                fonts.append(font)
+                fonts.sort { $0.familyName.localizedCaseInsensitiveCompare($1.familyName) == .orderedAscending }
+                Trace.target("font", id: font.fileURL.lastPathComponent, name: font.familyName)
+                return font
+            } catch let failure as UnavailableFont {
+                unavailable.append(failure)
+                throw failure
+            }
         }
     }
 
     func delete(_ url: URL) async throws {
-        let font = fonts.first { $0.fileURL == url }
-        let family = settings.fontFamily
-        let resetsFamily = font?.familyName == family && !fonts.contains { $0.fileURL != url && $0.familyName == family }
-        if resetsFamily {
-            try settings.setFontFamily("")
-        }
-        do {
-            try await files.remove(url, registered: font != nil)
-        } catch let failure as UnavailableFont {
-            fonts.removeAll { $0.fileURL == url }
-            unavailable.append(failure)
-            throw failure
-        } catch let removalError {
-            if resetsFamily, settings.fontFamily.isEmpty {
-                do {
-                    try settings.setFontFamily(family)
-                } catch {
-                    throw CocoaError(.fileWriteUnknown, userInfo: [
-                        NSFilePathErrorKey: url.path,
-                        NSLocalizedDescriptionKey: removalError.diagnosticMessage,
-                        NSDebugDescriptionErrorKey: "Could not restore the font family \(family)",
-                        NSUnderlyingErrorKey: error,
-                    ])
-                }
+        try await Trace.span("ImportedFontStore.delete", layer: "store", inputs: [
+            TraceAttribute("file", .string(url.lastPathComponent)),
+        ]) {
+            let font = fonts.first { $0.fileURL == url }
+            let family = settings.fontFamily
+            let resetsFamily = font?.familyName == family && !fonts.contains { $0.fileURL != url && $0.familyName == family }
+            if resetsFamily {
+                Trace.decision("reset_active_font", outcome: "true", inputs: [TraceAttribute("family", .string(family))])
+                try settings.setFontFamily("")
             }
-            throw removalError
+            do {
+                try await files.remove(url, registered: font != nil)
+            } catch let failure as UnavailableFont {
+                fonts.removeAll { $0.fileURL == url }
+                unavailable.append(failure)
+                throw failure
+            } catch let removalError {
+                if resetsFamily, settings.fontFamily.isEmpty {
+                    do {
+                        try settings.setFontFamily(family)
+                    } catch {
+                        throw CocoaError(.fileWriteUnknown, userInfo: [
+                            NSFilePathErrorKey: url.path,
+                            NSLocalizedDescriptionKey: removalError.diagnosticMessage,
+                            NSDebugDescriptionErrorKey: "Could not restore the font family \(family)",
+                            NSUnderlyingErrorKey: error,
+                        ])
+                    }
+                }
+                throw removalError
+            }
+            fonts.removeAll { $0.fileURL == url }
+            unavailable.removeAll { $0.fileURL == url }
         }
-        fonts.removeAll { $0.fileURL == url }
-        unavailable.removeAll { $0.fileURL == url }
     }
 }
 
@@ -89,11 +112,12 @@ nonisolated struct ImportedFont: Identifiable, Hashable, Sendable {
     let familyName: String
 }
 
-nonisolated struct UnavailableFont: Identifiable, LocalizedError {
+nonisolated struct UnavailableFont: Identifiable, OperationFailure {
     var id: URL { fileURL }
     let fileURL: URL
     let reason: String
 
+    var errorCode: String { "font_unavailable" }
     var errorDescription: String? { "\(fileURL.path)\n\(reason)" }
 }
 
