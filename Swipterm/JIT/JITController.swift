@@ -20,38 +20,26 @@
 
         private let lock = NSLock()
         private var handler: Handler?
-        private var failureObserver: (@Sendable (any Error) -> Void)?
-        private var revision: UInt64 = 0
 
         var isAvailable: Bool {
             lock.withLock { handler != nil }
         }
 
-        func setFailureObserver(_ observer: (@Sendable (any Error) -> Void)?) {
-            lock.withLock {
-                failureObserver = observer
-            }
-        }
-
         func setHandler(_ handler: Handler?) {
             lock.withLock {
                 self.handler = handler
-                revision &+= 1
             }
         }
 
         func serveJIT(for process: pid_t, reason: DarwinDebugReason, attached: @escaping @Sendable () -> Void) async throws {
-            let (handler, revision) = lock.withLock { (self.handler, self.revision) }
-            guard let handler else { throw CancellationError() }
+            guard let handler = lock.withLock({ self.handler }) else { throw CancellationError() }
             let session = try await handler(process, reason)
             attached()
             do {
                 try await session.wait()
             } catch {
                 if !Task.isCancelled, !(error is CancellationError) {
-                    let observer = lock.withLock { self.revision == revision ? self.failureObserver : nil }
                     Self.logger.error("JITSession.wait pid=\(process): \(error.diagnosticMessage, privacy: .public)")
-                    observer?(error)
                 }
                 throw error
             }
@@ -98,11 +86,6 @@
                 AppDatabase.report(error)
             }
             LinuxRuntime.isJITEnabled = isEnabled
-            ExtensionJIT.shared.setFailureObserver { [weak self] error in
-                Task { @MainActor in
-                    self?.recordAutomaticFailure(error)
-                }
-            }
         }
 
         var isEnabling: Bool {
