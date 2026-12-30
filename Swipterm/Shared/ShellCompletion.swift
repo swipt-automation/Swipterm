@@ -30,10 +30,14 @@ nonisolated enum ShellCompletion {
     private static let macOSBashHook =
         "[ -r /usr/local/share/bash-completion/completions/swipterm ] && . /usr/local/share/bash-completion/completions/swipterm"
 
-    static func zshScript(for platform: ContainerPlatform) -> String {
-        let completeArchive = platform == .macOS ? #"""
+    static let zshScript: String = {
+        let completeArchive = ContainerPlatform.macOSSupport != nil ? #"""
             if [[ "$words[2]" == xcode && "$words[3]" == install && "$words[CURRENT-1]" == --file ]]; then
                 _files -g '*.[xX][iI][pP]'
+                return
+            fi
+            if [[ "$words[2]" == device && ( ( "$words[3]" == import && CURRENT -eq 4 ) || ( "$words[3]" == export && CURRENT -eq 5 ) ) ]]; then
+                _files
                 return
             fi
         """# : ""
@@ -64,6 +68,10 @@ nonisolated enum ShellCompletion {
             compdef _swipterm swipterm
         fi
         """# + "\n"
+    }()
+
+    static func zshScript(for _: ContainerPlatform) -> String {
+        zshScript
     }
 
     private static let zshLoginHook = "[[ -o interactive ]] && (( ! $+functions[compdef] )) && autoload -Uz compinit && compinit -C"
@@ -101,7 +109,7 @@ nonisolated enum ShellCompletion {
         let zshFile = (
             "/usr/local/share/zsh/site-functions",
             "/usr/local/share/zsh/site-functions/_swipterm",
-            zshScript(for: platform)
+            zshScript
         )
         let files: [(directory: String, path: String, contents: String)] = switch platform {
         case .linux:

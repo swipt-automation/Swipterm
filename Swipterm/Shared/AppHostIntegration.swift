@@ -2,6 +2,7 @@ import Foundation
 import SwiptermKit
 
 final class AppHostIntegration: HostIntegration {
+    weak var services: AppServices?
     weak var sessionManager: TerminalSessionManager?
 
     private let store: ContainerStore
@@ -86,38 +87,9 @@ final class AppHostIntegration: HostIntegration {
         hostMounts.activeMounts
     }
 
-    func commands(for platform: ContainerPlatform, caller: HostCommands.Caller, system: ContainerSystem) -> HostCommands {
-        #if DEBUG || SIDELOAD
-            HostCommands(
-                platform: platform,
-                caller: caller,
-                system: system,
-                store: store,
-                settings: settings,
-                fonts: fonts,
-                powerUsage: powerUsage,
-                sessionManager: sessionManager,
-                location: location,
-                jit: jit,
-                xcode: xcode,
-                hostMounts: hostMounts,
-                catalog: catalog
-            )
-        #else
-            HostCommands(
-                platform: platform,
-                caller: caller,
-                system: system,
-                store: store,
-                settings: settings,
-                fonts: fonts,
-                powerUsage: powerUsage,
-                sessionManager: sessionManager,
-                location: location,
-                hostMounts: hostMounts,
-                catalog: catalog
-            )
-        #endif
+    func commands(for _: ContainerPlatform? = nil, caller: HostCommands.Caller, system _: ContainerSystem) -> HostCommands {
+        precondition(services != nil, "AppHostIntegration.services must be assigned before creating HostCommands")
+        return services!.commands(caller: caller)
     }
 
     func prepareBoot(of system: ContainerSystem) -> HostBoot {

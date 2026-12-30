@@ -8,10 +8,8 @@ nonisolated extension PipeWriter {
 
     @discardableResult
     func report(_ error: any Error, for command: String) async -> Int32 {
-        let status = (error as? HostCommands.Failure)?.status ?? 1
-        guard !Task.isCancelled, !(error is CancellationError),
-              (error as? CocoaError)?.code != .userCancelled,
-              (error as? URLError)?.code != .cancelled else { return status }
+        let status = (error as? any OperationFailure)?.exitStatus ?? 1
+        guard !Task.isCancelled, !OperationError.isCancellation(error) else { return status }
         let message = "\(command): \(error.diagnosticMessage)"
         do {
             try await write(Data((message + "\n").utf8))
@@ -57,6 +55,10 @@ nonisolated extension HostCommands {
         let standardOutput: PipeWriter
         let standardError: PipeWriter
         let terminalResizes: AsyncStream<TerminalSize>
+        let isInputTerminal: Bool
+        let isOutputTerminal: Bool
+        let isErrorTerminal: Bool
+        private let rawTerminalHandler: (@Sendable () async throws -> TerminalSize?)?
 
         init(_ invocation: HostCommandInvocation, fileSystem: any GuestFileSystem) {
             origin = .guest(invocation)
@@ -68,6 +70,10 @@ nonisolated extension HostCommands {
             standardOutput = invocation.standardOutput
             standardError = invocation.standardError
             terminalResizes = invocation.terminalResizes
+            isInputTerminal = isatty(invocation.standardInput.fileDescriptor) != 0
+            isOutputTerminal = isatty(invocation.standardOutput.fileDescriptor) != 0
+            isErrorTerminal = isatty(invocation.standardError.fileDescriptor) != 0
+            rawTerminalHandler = nil
         }
 
         init(
@@ -75,7 +81,9 @@ nonisolated extension HostCommands {
             environment: [String: String],
             workingDirectory: String,
             descriptors: StandardDescriptors,
-            terminalResizes: AsyncStream<TerminalSize>
+            terminalResizes: AsyncStream<TerminalSize>,
+            isTerminal: (input: Bool, output: Bool, error: Bool)? = nil,
+            enableRawTerminal: (@Sendable () async throws -> TerminalSize?)? = nil
         ) {
             origin = .host(descriptors)
             self.arguments = arguments
@@ -86,6 +94,15 @@ nonisolated extension HostCommands {
             standardOutput = PipeWriter(fileDescriptor: descriptors.output)
             standardError = PipeWriter(fileDescriptor: descriptors.error)
             self.terminalResizes = terminalResizes
+            let tty = isTerminal ?? (
+                input: isatty(descriptors.input) != 0,
+                output: isatty(descriptors.output) != 0,
+                error: isatty(descriptors.error) != 0
+            )
+            isInputTerminal = tty.input
+            isOutputTerminal = tty.output
+            isErrorTerminal = tty.error
+            rawTerminalHandler = enableRawTerminal
         }
 
         var guestWorkingDirectory: String {
@@ -125,12 +142,15 @@ nonisolated extension HostCommands {
         }
 
         func enableRawTerminal() async throws -> TerminalSize? {
+            if let rawTerminalHandler {
+                return try await rawTerminalHandler()
+            }
             switch origin {
             case let .guest(invocation):
                 return try await invocation.enableRawTerminal()
             case let .host(descriptors):
                 var attributes = termios()
-                guard isatty(descriptors.output) != 0 else { return nil }
+                guard isOutputTerminal else { return nil }
                 guard tcgetattr(descriptors.input, &attributes) == 0 else {
                     if errno == ENOTTY { return nil }
                     throw POSIXError(errno, operation: "tcgetattr(stdin)")

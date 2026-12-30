@@ -36,6 +36,7 @@ struct SwiptermApp: App {
                         ContentView(services: services)
                     #endif
                 }
+                .environment(\.appServices, services)
                 .environment(services.system)
                 .environment(services.containers)
                 .environment(services.powerUsage)
@@ -115,6 +116,7 @@ private struct ContentView: View {
         #endif
         let containers = services.containers
         return services.system.state == .shuttingDown
+            || services.tasks.hasRunningTasks
             || containers.creations.contains { $0.state == .running }
             || !containers.exportProgress.isEmpty
             || !containers.conversionProgress.isEmpty
