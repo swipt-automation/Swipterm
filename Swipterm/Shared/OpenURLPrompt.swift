@@ -5,10 +5,15 @@ import SwiftUI
 import UIKit
 
 struct OpenURLPromptModifier: ViewModifier {
-    @Environment(ContainerSystem.self) private var system
+    struct Browser {
+        fileprivate var pending: SheetURL?
+        fileprivate var presented: SheetURL?
 
-    @State private var pendingWebURL: SheetURL?
-    @State private var webURL: SheetURL?
+        var isPresented: Bool { pending != nil || presented != nil }
+    }
+
+    @Binding var browser: Browser
+    @Environment(ContainerSystem.self) private var system
 
     func body(content: Content) -> some View {
         WithPerceptionTracking {
@@ -23,18 +28,18 @@ struct OpenURLPromptModifier: ViewModifier {
                         }
                     },
                     onDismiss: {
-                        if let pendingWebURL {
-                            webURL = pendingWebURL
-                            self.pendingWebURL = nil
+                        if let pending = browser.pending {
+                            browser.presented = pending
+                            browser.pending = nil
                         }
                     }
                 ) { item in
                     OpenURLSheet(url: item.url) { url in
-                        pendingWebURL = SheetURL(url: url)
+                        browser.pending = SheetURL(url: url)
                         system.pendingOpenURL = nil
                     }
                 }
-                .sheet(item: $webURL) { item in
+                .sheet(item: $browser.presented) { item in
                     SafariView(url: item.url)
                         .ignoresSafeArea()
                 }

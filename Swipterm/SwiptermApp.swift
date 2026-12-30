@@ -88,12 +88,24 @@ private struct ContentView: View {
 
     @State private var setupDraft = SetupDraft()
     @State private var activeSheet: ActiveSheet?
+    @State private var browser = OpenURLPromptModifier.Browser()
     @State private var startupAlert: AlertState?
     @State private var attempt = 0
 
     #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
         @Environment(\.locale) private var screenshotLocale
     #endif
+
+    private var isModalPresented: Bool {
+        if case .failed = services.system.state { return true }
+        #if DEBUG || SIDELOAD
+            if services.certificates.callbackFailure != nil || services.jit.lastFailure != nil { return true }
+        #endif
+        return activeSheet != nil || startupAlert != nil
+            || services.system.pendingOpenURL != nil || browser.isPresented
+            || services.location.isPresentingDeniedAlert || services.audio.isPresentingDeniedAlert
+            || ModalPresentations.app.isPresented
+    }
 
     private var keepsScreenAwake: Bool {
         #if DEBUG || SIDELOAD
@@ -138,15 +150,8 @@ private struct ContentView: View {
                 case .booting, .running, .shuttingDown, .halted, .failed:
                     TerminalContainerView(
                         sessionManager: sessionManager,
-                        showSettings: Binding {
-                            activeSheet == .settings
-                        } set: { isPresented in
-                            if isPresented {
-                                activeSheet = .settings
-                            } else if activeSheet == .settings {
-                                activeSheet = nil
-                            }
-                        }
+                        isModalPresented: isModalPresented,
+                        onOpenSettings: { activeSheet = .settings }
                     )
                 }
             }
@@ -180,7 +185,7 @@ private struct ContentView: View {
                 Button("OK", role: .cancel) {}
             }
             .modifier(MicrophoneAccessModifier(audio: services.audio))
-            .modifier(OpenURLPromptModifier())
+            .modifier(OpenURLPromptModifier(browser: $browser))
             .modifier(BootFailurePromptModifier())
             .onChangeCompat(of: system.state) { state in
                 switch state {

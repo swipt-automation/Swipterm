@@ -5,6 +5,8 @@ import UIKit
 
 struct TerminalContainerView: View {
     let sessionManager: TerminalSessionManager
+    let isModalPresented: Bool
+    let onOpenSettings: () -> Void
 
     @Binding var showSettings: Bool
 
@@ -82,8 +84,8 @@ struct TerminalContainerView: View {
             } message: {
                 Text("Allow notifications in Settings to receive alerts from programs in the terminal.")
             }
-            .onChangeCompat(of: showSettings, initial: true) { isPresented in
-                splitState.isSettingsPresented = isPresented
+            .onChangeCompat(of: isModalPresented || isPresentingAlert, initial: true) { isPresented in
+                splitState.isModalPresented = isPresented
             }
             .onChangeCompat(of: showSettings ? nil : sessionManager.configurationIssue, initial: true) { issue in
                 guard let issue else { return }
@@ -177,10 +179,21 @@ private final class TerminalSplitPresentationState {
     var isLandscape = false
     var isSidebarOverlayVisible = false
     var isSidebarVisible = false
-    var isSettingsPresented = false
+    var isModalPresented = true
+    var isSessionAlertPresented = false
+    @PerceptionIgnored weak var splitViewController: UISplitViewController?
 
     var isTerminalInputActive: Bool {
-        !isSidebarOverlayVisible && !isSettingsPresented && sheet == nil
+        !isSidebarOverlayVisible && !isModalPresented && sheet == nil
+            && !isSessionAlertPresented && !ModalPresentations.terminal.isPresented
+    }
+
+    var window: UIWindow? {
+        splitViewController?.view.window
+    }
+
+    func hideKeyboard() {
+        splitViewController?.view.endEditing(true)
     }
 }
 

@@ -87,8 +87,9 @@ struct AlertState {
                             continuation.resume()
                         })
                     }
-                    presenter.present(alert, animated: true)
+                    ModalPresentations.app.present(alert, from: presenter)
                 }
+                ModalPresentations.app.didDismiss(alert)
                 pending.removeFirst()
             }
         }

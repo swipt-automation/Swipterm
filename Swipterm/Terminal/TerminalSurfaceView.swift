@@ -4,6 +4,25 @@ import Perception
 import SwiftUI
 import UIKit
 
+extension UIView {
+    var isCoveredByModalPresentation: Bool {
+        let root = window?.rootViewController
+        var responder = next
+        while let current = responder, !(current is UIViewController) {
+            responder = current.next
+        }
+        var controller = responder as? UIViewController ?? root
+        while let current = controller {
+            if let presented = current.presentedViewController, !presented.isBeingDismissed {
+                return true
+            }
+            if current === root { break }
+            controller = current.parent ?? root
+        }
+        return false
+    }
+}
+
 struct TerminalSurfaceView: View {
     let surfaceView: SurfaceView
     let state: TerminalViewState
@@ -161,8 +180,9 @@ struct TerminalSurfaceView: View {
         }
 
         func syncFocus(isActive: Bool) {
-            guard isInputActive != isActive else { return }
-            isInputActive = isActive
+            let active = isActive && !isCoveredByModalPresentation
+            guard isInputActive != active || (!active && isFirstResponder) else { return }
+            isInputActive = active
             needsFocusSync = true
             guard window != nil else { return }
             applyPendingFocusSync()
@@ -191,7 +211,10 @@ struct TerminalSurfaceView: View {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window != nil, needsFocusSync {
+            guard window != nil else { return }
+            if isCoveredByModalPresentation {
+                syncFocus(isActive: false)
+            } else if needsFocusSync {
                 applyPendingFocusSync()
             }
         }
@@ -202,18 +225,24 @@ struct TerminalSurfaceView: View {
             DispatchQueue.main.async { [weak self] in
                 guard let self, window != nil, needsFocusSync else { return }
                 needsFocusSync = false
+                if isCoveredByModalPresentation {
+                    isInputActive = false
+                }
                 guard isInputActive != isFirstResponder else { return }
                 _ = isInputActive ? becomeFirstResponder() : resignFirstResponder()
             }
         }
 
         override var canBecomeFirstResponder: Bool {
-            isInputActive && super.canBecomeFirstResponder
+            isInputActive && !isCoveredByModalPresentation && super.canBecomeFirstResponder
         }
 
         override func resignFirstResponder() -> Bool {
             let resigned = super.resignFirstResponder()
             if resigned {
+                if window != nil {
+                    needsFocusSync = false
+                }
                 accessoryArrowRepeatTask?.cancel()
                 accessoryArrowRepeatTask = nil
                 accessoryArrowDidRepeat = false
@@ -259,7 +288,7 @@ struct TerminalSurfaceView: View {
         }
 
         override func toggleSoftwareKeyboard() {
-            guard isInputActive else { return }
+            guard isInputActive, !isCoveredByModalPresentation else { return }
             forgetTypedText()
             let tapPoint = lastDirectTapPoint
             lastDirectTapPoint = nil

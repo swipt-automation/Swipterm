@@ -68,10 +68,11 @@ enum HostModalPresenter {
         }
         objc_setAssociatedObject(activity, &associatedCoordinatorKey, dismissal, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         activity.presentationController?.delegate = dismissal
+        defer { ModalPresentations.app.didDismiss(activity) }
         let error = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 state.attach(continuation)
-                presenter.present(activity, animated: true)
+                ModalPresentations.app.present(activity, from: presenter)
             }
         } onCancel: {
             Task { @MainActor in
@@ -104,10 +105,11 @@ enum HostModalPresenter {
         objc_setAssociatedObject(picker, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         picker.delegate = coordinator
         picker.presentationController?.delegate = coordinator
+        defer { ModalPresentations.app.didDismiss(picker) }
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 state.attach(continuation)
-                presenter.present(picker, animated: true)
+                ModalPresentations.app.present(picker, from: presenter)
             }
         } onCancel: {
             Task { @MainActor in
@@ -132,10 +134,11 @@ enum HostModalPresenter {
         objc_setAssociatedObject(picker, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         picker.delegate = coordinator
         picker.presentationController?.delegate = coordinator
+        defer { ModalPresentations.app.didDismiss(picker) }
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 state.attach(continuation)
-                presenter.present(picker, animated: true)
+                ModalPresentations.app.present(picker, from: presenter)
             }
         } onCancel: {
             Task { @MainActor in
@@ -156,7 +159,7 @@ enum HostModalPresenter {
         controller.dataSource = coordinator
         controller.delegate = coordinator
         controller.presentationController?.delegate = coordinator
-        presenter.present(controller, animated: true)
+        ModalPresentations.app.present(controller, from: presenter)
         return dismissed
     }
 }
@@ -297,11 +300,13 @@ private final class PreviewCoordinator: NSObject, QLPreviewControllerDataSource,
         urls[index] as NSURL
     }
 
-    func previewControllerDidDismiss(_: QLPreviewController) {
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        ModalPresentations.app.didDismiss(controller)
         cleanup()
     }
 
-    func presentationControllerDidDismiss(_: UIPresentationController) {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        ModalPresentations.app.didDismiss(presentationController.presentedViewController)
         cleanup()
     }
 }

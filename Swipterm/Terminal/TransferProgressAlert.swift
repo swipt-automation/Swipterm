@@ -2,15 +2,17 @@ import UIKit
 
 final class TransferProgressAlert {
     private let progress: Progress
-    private let alert: ProgressAlert
+    private lazy var alert: ProgressAlert = .init(title: String(localized: "Receiving…")) { [weak self] in
+        guard let self else { return }
+        progress.cancel()
+        ModalPresentations.terminal.didDismiss(alert.controller)
+    }
+
     private var observation: NSKeyValueObservation?
     private var presentation: Task<Void, Never>?
 
     init(progress: Progress) {
         self.progress = progress
-        alert = ProgressAlert(title: String(localized: "Receiving…")) {
-            progress.cancel()
-        }
         observation = progress.observe(\.fractionCompleted, options: .initial) { @Sendable [weak self] progress, _ in
             let fraction = progress.fractionCompleted
             Task { @MainActor in
@@ -31,7 +33,7 @@ final class TransferProgressAlert {
                 presenter = presented
             }
             await withCheckedContinuation { continuation in
-                presenter.present(alert.controller, animated: true) {
+                ModalPresentations.terminal.present(alert.controller, from: presenter) {
                     continuation.resume()
                 }
             }
@@ -42,6 +44,7 @@ final class TransferProgressAlert {
         presentation?.cancel()
         await presentation?.value
         observation?.invalidate()
+        defer { ModalPresentations.terminal.didDismiss(alert.controller) }
         guard !progress.isCancelled, alert.controller.presentingViewController != nil else { return }
         await withCheckedContinuation { continuation in
             alert.controller.dismiss(animated: true) {
