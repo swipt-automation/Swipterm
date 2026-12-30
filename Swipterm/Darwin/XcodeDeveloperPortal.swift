@@ -3,8 +3,8 @@
     import SwiptermDarwin
     import SwiptermKit
 
-    nonisolated struct XcodeTeam: Decodable, Hashable, Identifiable {
-        enum Kind: String, Decodable {
+    nonisolated struct XcodeTeam: Codable, Hashable, Identifiable, Sendable {
+        enum Kind: String, Codable, Sendable {
             case personal, developer, appStoreConnect
         }
 
@@ -53,30 +53,54 @@
         let canRevoke: Bool
     }
 
-    nonisolated struct XcodeDeveloperPortal {
+    nonisolated struct XcodeDeveloperPortal: Sendable {
         let container: DarwinContainerRuntime
         let user: String
         let account: String
 
         func teams() async throws -> [XcodeTeam] {
-            let teams: [XcodeTeam] = try await run("teams", [])
-            return teams.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            try await Trace.span("XcodeDeveloperPortal.teams", layer: "portal", inputs: [
+                TraceAttribute("account", .string(account)),
+            ]) {
+                let teams: [XcodeTeam] = try await run("teams", [])
+                return teams.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            }
         }
 
         func certificates(for team: XcodeTeam) async throws -> XcodeCertificateList {
-            var list: XcodeCertificateList = try await run("certificates", [team.id])
-            list.items.sort { $0.issued > $1.issued }
-            return list
+            try await Trace.span("XcodeDeveloperPortal.certificates", layer: "portal", inputs: [
+                TraceAttribute("account", .string(account)),
+            ], targets: [
+                TraceTarget(kind: "team", id: team.id, name: team.name),
+            ]) {
+                var list: XcodeCertificateList = try await run("certificates", [team.id])
+                list.items.sort { $0.issued > $1.issued }
+                return list
+            }
         }
 
         private struct Done: Decodable {}
 
         func create(_ type: XcodeCertificateList.CreationType, for team: XcodeTeam) async throws {
-            let _: Done = try await run("create", [team.id, type.id])
+            try await Trace.span("XcodeDeveloperPortal.createCertificate", layer: "portal", inputs: [
+                TraceAttribute("account", .string(account)),
+                TraceAttribute("type", .string(type.id)),
+            ], targets: [
+                TraceTarget(kind: "team", id: team.id, name: team.name),
+            ]) {
+                let _: Done = try await run("create", [team.id, type.id])
+            }
         }
 
         func revoke(_ certificate: XcodeCertificate, for team: XcodeTeam) async throws {
-            let _: Done = try await run("revoke", [team.id, certificate.type, certificate.id])
+            try await Trace.span("XcodeDeveloperPortal.revokeCertificate", layer: "portal", inputs: [
+                TraceAttribute("account", .string(account)),
+            ], targets: [
+                TraceTarget(kind: "team", id: team.id, name: team.name),
+                TraceTarget(kind: "signing_certificate", id: certificate.id, name: certificate.name),
+            ]) {
+                let _: Done = try await run("revoke", [team.id, certificate.type, certificate.id])
+            }
         }
 
         func downloadManualProfiles(for team: XcodeTeam) async throws {

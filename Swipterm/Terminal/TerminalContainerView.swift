@@ -397,14 +397,13 @@ private struct TerminalDetailView: View {
                             .environment(services.hostMounts)
                     #if DEBUG || SIDELOAD
                         case .xcode:
-                            XcodePanel(store: sessionManager.services.xcode) { installation in
-                                splitState.sheet = nil
-                                let session = sessionManager.addSession(initialInput: installation.command + "\r")
-                                session.preparedXcodeInstallation = installation
-                            }
+                            XcodePanel(store: services.xcode)
+                        case .devices:
+                            DevicesPanel(store: services.devices)
                     #endif
                     }
                 }
+                .environment(\.appServices, services)
                 .presentationDetentsCompat([.large], dragIndicator: .visible)
             }
             #if DEBUG || SIDELOAD

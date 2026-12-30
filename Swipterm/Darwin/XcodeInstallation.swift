@@ -10,8 +10,12 @@
             case guestArchive(String)
         }
 
-        private enum Failure: LocalizedError {
+        nonisolated enum Failure: OperationFailure {
             case invalidArchive(String)
+
+            var errorCode: String {
+                DarwinError.Code.invalidArchive.rawValue
+            }
 
             var errorDescription: String? {
                 switch self {
@@ -26,13 +30,6 @@
             case guest(String, String)
             case release(XcodeRelease, URL, URLRequest?)
 
-            var arguments: [String] {
-                switch self {
-                case let .release(release, _, _): ["--version", release.id]
-                case let .local(name, _), let .guest(name, _): ["--file", name.components(separatedBy: .controlCharacters).joined(separator: "_")]
-                }
-            }
-
             var displayName: String {
                 switch self {
                 case let .release(release, _, _): "Xcode \(release.displayVersion)"
@@ -40,8 +37,12 @@
                 }
             }
 
-            var command: String {
-                "swipterm xcode install " + arguments.map(HostCommands.shellQuote).joined(separator: " ")
+            var targetIdentifier: String {
+                switch self {
+                case let .release(release, _, _): release.build
+                case let .local(name, _): name
+                case let .guest(_, path): path
+                }
             }
         }
 
@@ -49,34 +50,50 @@
         let container: DarwinContainerRuntime
         let user: String
         let console: ConsoleBuffer
+        var reportProgress: (@MainActor (Double?, String?) -> Void)?
 
         static func prepare(
             _ source: Source, container: DarwinContainerRuntime, user: String, authentication: AppleDeveloperAuth
         ) async throws -> Input {
-            switch source {
-            case let .archive(url):
-                return try await .local(url.lastPathComponent, open(url))
-            case let .guestArchive(path):
-                let name = (path as NSString).lastPathComponent
-                let magic = try await container.runtime.fileSystem.readRange(of: path, length: 4)
-                guard magic == Data("xar!".utf8) else {
-                    throw Failure.invalidArchive(name)
+            try await Trace.span("XcodeInstallation.prepare", layer: "xcode") {
+                switch source {
+                case let .archive(url):
+                    Trace.decision("install_source", outcome: "host_archive", inputs: [
+                        TraceAttribute("file", .string(url.lastPathComponent)),
+                    ])
+                    return try await .local(url.lastPathComponent, open(url))
+                case let .guestArchive(path):
+                    let name = (path as NSString).lastPathComponent
+                    Trace.decision("install_source", outcome: "guest_archive", inputs: [
+                        TraceAttribute("path", .string(path)),
+                    ])
+                    let magic = try await container.runtime.fileSystem.readRange(of: path, length: 4)
+                    guard magic == Data("xar!".utf8) else {
+                        throw Failure.invalidArchive(name)
+                    }
+                    return .guest(name, path)
+                case let .release(release):
+                    Trace.target("xcode_release", id: release.build, name: release.displayVersion)
+                    let archive = try archiveURL(for: release)
+                    if try GuestFileType.hostFileType(at: archive.path) != nil {
+                        Trace.decision("install_source", outcome: "cached_release")
+                        return .release(release, archive, nil)
+                    }
+                    Trace.decision("install_source", outcome: "remote_release")
+                    let request = try await authentication.authorizeDownload(of: release.archiveURL, in: container.runtime, as: user)
+                    return .release(release, archive, request)
                 }
-                return .guest(name, path)
-            case let .release(release):
-                let archive = try archiveURL(for: release)
-                if try GuestFileType.hostFileType(at: archive.path) != nil {
-                    return .release(release, archive, nil)
-                }
-                let request = try await authentication.authorizeDownload(of: release.archiveURL, in: container.runtime, as: user)
-                return .release(release, archive, request)
             }
         }
 
         func run() async throws -> String {
             try Task.checkCancellation()
-            console.appendStep(String(localized: "Installing \(input.displayName)"))
-            console.appendStep(String(localized: "Installing Dependencies"))
+            let installStep = String(localized: "Installing \(input.displayName)")
+            console.appendStep(installStep)
+            reportProgress?(nil, installStep)
+            let depsStep = String(localized: "Installing Dependencies")
+            console.appendStep(depsStep)
+            reportProgress?(nil, depsStep)
             try await container.installXcodeDependencies(as: user, console: console)
             try Task.checkCancellation()
             let path: String
@@ -112,9 +129,12 @@
                 try FileManager.default.removeItem(at: file)
             }
             try Task.checkCancellation()
-            console.appendStep(String(localized: "Downloading Archive"))
+            let stepText = String(localized: "Downloading Archive")
+            console.appendStep(stepText)
+            reportProgress?(0, stepText)
             let epoch = console.progressEpoch
             let start = ProcessInfo.processInfo.systemUptime
+            let reportProgress = reportProgress
             try await HTTPClient.resumeDownload(
                 for: request,
                 to: archive,
@@ -127,6 +147,9 @@
                             bytesWritten: bytesWritten, totalBytes: totalBytes, name: archive.lastPathComponent,
                             start: start, epoch: epoch, resumedBytes: bytesWritten
                         )
+                        if let totalBytes, totalBytes > 0 {
+                            reportProgress?(Double(bytesWritten) / Double(totalBytes), nil)
+                        }
                     }
                 }
             }.requireSuccess()
@@ -134,14 +157,19 @@
 
         private func installGuestArchive(_ archivePath: String) async throws -> String {
             try Task.checkCancellation()
-            console.appendStep(String(localized: "Extracting Archive"))
+            let extractStep = String(localized: "Extracting Archive")
+            console.appendStep(extractStep)
+            reportProgress?(nil, extractStep)
             let epoch = console.progressEpoch
+            let reportProgress = reportProgress
             return try await container.runtime.installXcode(fromGuestPath: archivePath, as: user) { progress in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard console.progressEpoch == epoch else { return }
                         if case .installingPackages = progress {
-                            console.appendStep(String(localized: "Installing Packages"))
+                            let packagesStep = String(localized: "Installing Packages")
+                            console.appendStep(packagesStep)
+                            reportProgress?(nil, packagesStep)
                         }
                     }
                 }
@@ -150,22 +178,31 @@
 
         private func install(_ archive: FileHandle) async throws -> String {
             try Task.checkCancellation()
-            console.appendStep(String(localized: "Extracting Archive"))
+            let extractStep = String(localized: "Extracting Archive")
+            console.appendStep(extractStep)
+            reportProgress?(0, extractStep)
             let size = try Int64(archive.seekToEnd())
             try archive.seek(toOffset: 0)
             let epoch = console.progressEpoch
             let start = ProcessInfo.processInfo.systemUptime
+            let reportProgress = reportProgress
             return try await container.runtime.installXcode(from: archive, as: user) { progress in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard console.progressEpoch == epoch else { return }
-                        let bytes: Int64 = switch progress {
-                        case let .extracting(fraction): Int64(Double(size) * fraction)
-                        case .installingPackages: size
+                        let bytes: Int64
+                        switch progress {
+                        case let .extracting(fraction):
+                            bytes = Int64(Double(size) * fraction)
+                            reportProgress?(fraction, nil)
+                        case .installingPackages:
+                            bytes = size
                         }
                         console.updateDownload(bytesWritten: bytes, totalBytes: size, name: nil, start: start, epoch: epoch)
                         if case .installingPackages = progress {
-                            console.appendStep(String(localized: "Installing Packages"))
+                            let packagesStep = String(localized: "Installing Packages")
+                            console.appendStep(packagesStep)
+                            reportProgress?(nil, packagesStep)
                         }
                     }
                 }

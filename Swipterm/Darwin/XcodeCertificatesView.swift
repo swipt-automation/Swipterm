@@ -21,6 +21,7 @@
         @Binding var alert: AlertState?
         @Binding var revokedCertificateID: String?
 
+        @Environment(\.appServices) private var services
         @Environment(\.dismiss) private var dismiss
         @State private var certificates: XcodeCertificateList?
         @State private var isLoading = false
@@ -87,12 +88,17 @@
             isLoading = true
             defer { isLoading = false }
             do {
-                let list = try await store.portal(for: account).certificates(for: team)
+                let output = try await services.perform(
+                    XcodeSigningCertListOperation.self,
+                    input: .init(account: account, team: team.id)
+                )
                 guard !Task.isCancelled else { return }
-                certificates = list
-                if let warning = list.warning {
+                certificates = output.certificates
+                if let warning = output.certificates.warning {
                     alert = .xcodeLoadFailure(
-                        String(localized: "Couldn’t Load Certificates"), error: HostCommands.Failure(message: warning), retry: load
+                        String(localized: "Couldn’t Load Certificates"),
+                        error: DarwinError(.portalFailed, warning),
+                        retry: load
                     )
                 }
             } catch {
@@ -109,8 +115,11 @@
             Task {
                 defer { isCreating = false }
                 do {
-                    try await store.portal(for: account).create(type, for: team)
-                    await load()
+                    let output = try await services.perform(
+                        XcodeSigningCertCreateOperation.self,
+                        input: .init(type: type.id, team: team.id, account: account)
+                    )
+                    certificates = output.certificates
                 } catch {
                     alert = AlertState(String(localized: "Couldn’t Create Certificate"), errorMessage: error.diagnosticMessage)
                 }
@@ -126,6 +135,7 @@
         @Binding var alert: AlertState?
         let didRevoke: () -> Void
 
+        @Environment(\.appServices) private var services
         @Environment(\.dismiss) private var dismiss
         @State private var confirmingRevoke = false
         @State private var isRevoking = false
@@ -189,7 +199,10 @@
             Task {
                 defer { isRevoking = false }
                 do {
-                    try await store.portal(for: account).revoke(certificate, for: team)
+                    _ = try await services.perform(
+                        XcodeSigningCertRevokeOperation.self,
+                        input: .init(serial: certificate.id, team: team.id, account: account)
+                    )
                     didRevoke()
                     dismiss()
                 } catch {

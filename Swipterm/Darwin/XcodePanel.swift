@@ -12,6 +12,7 @@
         case certificate(String, XcodeTeam, XcodeCertificate)
         case versions
         case major(String)
+        case installation
     }
 
     extension AlertState {
@@ -37,8 +38,8 @@
 
     struct XcodePanel: View {
         let store: XcodeStore
-        let onInstall: (XcodeInstallation.Input) -> Void
 
+        @Environment(\.appServices) private var services
         @Environment(\.dismiss) private var dismiss
         @State private var editMode: EditMode = .inactive
         @State private var path: [XcodeRoute] = []
@@ -50,9 +51,12 @@
         @State private var isImporting = false
         @State private var preparation: Task<Void, Never>?
         @State private var signInRelease: XcodeRelease?
-        @State private var prepared: XcodeInstallation.Input?
         @State private var deletionTarget: DarwinXcode?
         @State private var alert: AlertState?
+
+        init(store: XcodeStore, onInstall _: ((XcodeInstallation.Input) -> Void)? = nil) {
+            self.store = store
+        }
 
         var body: some View {
             WithPerceptionTracking {
@@ -61,10 +65,23 @@
                 let deleting = store.deleting
                 let releases = store.releases
                 let isInstalling = store.isInstalling
+                let installationTask = store.installationTask
                 let isLoading = isLoading
                 let latest = releases?.first { $0.channel == .release }
                 NavigationStackCompat(path: $path) {
                     Form {
+                        if let installationTask {
+                            Section {
+                                NavigationLinkCompat(value: XcodeRoute.installation, path: $path) {
+                                    XcodeInstallationRow(task: installationTask)
+                                }
+                                if installationTask.state == .running {
+                                    Button("Cancel", role: .destructive) {
+                                        installationTask.cancel()
+                                    }
+                                }
+                            }
+                        }
                         if let installed {
                             if !installed.isEmpty {
                                 Section("Installed") {
@@ -168,6 +185,10 @@
                                 if let releases {
                                     XcodeMajorVersionView(store: store, releases: releases, major: major, onInstall: install)
                                 }
+                            case .installation:
+                                if let installationTask {
+                                    XcodeInstallationConsoleView(task: installationTask)
+                                }
                             }
                         }
                         .navigationBarTitleDisplayMode(.inline)
@@ -187,9 +208,10 @@
                         }
                     )
                 }
-                .sheet(item: $signInRelease, onDismiss: finishPreparation) { release in
+                .sheet(item: $signInRelease) { release in
                     AppleDeveloperSignInView { prompt, _ in
-                        prepared = try await store.prepare(.release(release), authentication: .password(prompt))
+                        let prepared = try await store.prepare(.release(release), authentication: .password(prompt))
+                        _ = try store.launchInstallation(prepared, services: services)
                     }
                 }
                 .fileImporter(isPresented: $isImporting, allowedContentTypes: [UTType(filenameExtension: "xip")!]) { result in
@@ -210,6 +232,32 @@
                     }
                 }
                 .alert($alert)
+                .onChangeCompat(of: installationTask?.state) { newState in
+                    if case let .failed(_, message) = newState, let task = store.installationTask {
+                        alert = AlertState(
+                            String(localized: "Couldn’t Install Xcode"),
+                            errorMessage: message,
+                            recoveryActions: [
+                                AlertState.Action(label: String(localized: "Retry"), role: nil) {
+                                    try? task.retry()
+                                },
+                                AlertState.Action(label: String(localized: "Cancel"), role: .cancel) {
+                                    task.cancel()
+                                    store.dismissInstallationTask()
+                                },
+                            ]
+                        )
+                    }
+                }
+                .onChangeCompat(of: store.repairFailure != nil, initial: true) { hasRepairFailure in
+                    if hasRepairFailure, let failure = store.repairFailure {
+                        store.clearRepairFailure()
+                        alert = AlertState(
+                            String(localized: "Couldn’t Install System Components"),
+                            errorMessage: failure.diagnosticMessage
+                        )
+                    }
+                }
                 .onDisappear {
                     preparation?.cancel()
                 }
@@ -225,9 +273,9 @@
             defer { isLoadingAccounts = false }
             let origin = path
             do {
-                let accounts = try await store.accounts()
+                let output = try await services.perform(XcodeAccountListOperation.self)
                 guard !Task.isCancelled, path == origin else { return }
-                showAccounts(accounts)
+                showAccounts(output.accounts.map(\.username))
             } catch {
                 guard !Task.isCancelled, path == origin else { return }
                 alert = .xcodeLoadFailure(String(localized: "Couldn’t Load Accounts"), error: error, retry: loadAccounts)
@@ -261,7 +309,7 @@
             isLoading = true
             defer { isLoading = false }
             do {
-                try await store.refresh()
+                _ = try await services.perform(XcodeListOperation.self, input: .init(installedOnly: true))
             } catch {
                 guard !Task.isCancelled else { return }
                 alert = .xcodeLoadFailure(
@@ -283,15 +331,32 @@
             preparation = Task {
                 defer { preparation = nil }
                 do {
-                    let input = try await store.prepare(
-                        source, authentication: AppleDeveloperAuth.supportsPasskeys ? .passkey : .saved
-                    )
-                    onInstall(input)
-                } catch is CancellationError {
-                } catch is AppleDeveloperAuth.SignInRequired {
-                    if case let .release(release) = source {
-                        signInRelease = release
+                    switch source {
+                    case let .archive(url):
+                        _ = try await services.perform(
+                            XcodeInstallOperation.self,
+                            input: .init(source: .archiveURL(url), authentication: .savedOrPasskeyThenPrompt, detach: true)
+                        )
+                    case let .guestArchive(guestPath):
+                        _ = try await services.perform(
+                            XcodeInstallOperation.self,
+                            input: .init(source: .invocationFile(guestPath), authentication: .savedOrPasskeyThenPrompt, detach: true)
+                        )
+                    case let .release(release):
+                        do {
+                            let prepared = try await store.prepare(
+                                .release(release),
+                                authentication: AppleDeveloperAuth.supportsPasskeys ? .passkey : .saved
+                            )
+                            _ = try store.launchInstallation(prepared, services: services)
+                        } catch is AppleDeveloperAuth.SignInRequired {
+                            signInRelease = release
+                        }
                     }
+                    if path == [.versions] || path.count > 1 {
+                        path = []
+                    }
+                } catch is CancellationError {
                 } catch {
                     if !Task.isCancelled {
                         alert = AlertState(String(localized: "Couldn’t Install Xcode"), errorMessage: error.diagnosticMessage)
@@ -300,16 +365,10 @@
             }
         }
 
-        private func finishPreparation() {
-            guard let prepared else { return }
-            self.prepared = nil
-            onInstall(prepared)
-        }
-
         private func select(_ xcode: DarwinXcode) {
             Task {
                 do {
-                    try await store.select(xcode)
+                    _ = try await services.perform(XcodeSwitchOperation.self, input: .init(selector: xcode.build))
                 } catch {
                     alert = AlertState(String(localized: "Couldn’t Switch Xcode"), errorMessage: error.diagnosticMessage)
                 }
@@ -319,10 +378,82 @@
         private func delete(_ xcode: DarwinXcode) {
             Task {
                 do {
-                    try await store.delete(xcode)
+                    _ = try await services.perform(XcodeDeleteOperation.self, input: .init(selector: xcode.build))
                 } catch {
                     alert = AlertState(String(localized: "Couldn’t Delete Xcode"), errorMessage: error.diagnosticMessage)
                 }
+            }
+        }
+    }
+
+    private struct XcodeInstallationRow: View {
+        let task: OperationTask
+
+        var body: some View {
+            WithPerceptionTracking {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        XcodeLabel(title: task.title, detail: task.step)
+                        Spacer(minLength: 0)
+                        if task.state == .running, task.progress == nil {
+                            ProgressView()
+                        }
+                    }
+                    if let progress = task.progress, task.state == .running {
+                        ProgressView(value: progress)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private struct XcodeInstallationConsoleView: View {
+        let task: OperationTask
+
+        @State private var text = ""
+        @State private var subscription: UUID?
+
+        var body: some View {
+            WithPerceptionTracking {
+                ScrollView {
+                    Text(verbatim: text)
+                        .font(.footnote.monospaced())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .padding(16)
+                }
+                .navigationTitle(Text(verbatim: task.title))
+                .toolbarItemCompat(isPresent: task.state == .running, placement: .navigationBarTrailing) {
+                    Button("Cancel", role: .destructive) {
+                        task.cancel()
+                    }
+                }
+                .onAppear {
+                    attach(to: task.console)
+                }
+                .onChangeCompat(of: task.attempt) { _ in
+                    detach()
+                    text = ""
+                    attach(to: task.console)
+                }
+                .onDisappear {
+                    detach()
+                }
+            }
+        }
+
+        private func attach(to console: ConsoleBuffer) {
+            text = ConsoleText.plain(console.chunks)
+            subscription = console.subscribe(showsProgress: false) { _ in
+                text = ConsoleText.plain(console.chunks)
+            }
+        }
+
+        private func detach() {
+            if let subscription {
+                task.console.unsubscribe(subscription)
+                self.subscription = nil
             }
         }
     }

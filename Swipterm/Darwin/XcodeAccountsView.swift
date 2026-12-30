@@ -69,7 +69,7 @@
                     .disabled(isLoading || isSigningOut)
                 }
                 .modifier(SignOutConfirmation(
-                    store: store, account: $signingOut, isSigningOut: $isSigningOut, alert: $alert, didSignOut: didSignOut
+                    account: $signingOut, isSigningOut: $isSigningOut, alert: $alert, didSignOut: didSignOut
                 ))
                 .refreshable { if !isSigningOut { await refresh() } }
             }
@@ -83,6 +83,7 @@
         @Binding var alert: AlertState?
         let didSignOut: (String) -> Void
 
+        @Environment(\.appServices) private var services
         @State private var teams: [XcodeTeam]?
         @State private var isLoading = false
         @State private var didFail = false
@@ -106,7 +107,7 @@
                 }
                 if teams != nil || didFail {
                     SignOutSection(
-                        store: store, account: account, isSigningOut: $isSigningOut, alert: $alert, didSignOut: didSignOut
+                        account: account, isSigningOut: $isSigningOut, alert: $alert, didSignOut: didSignOut
                     )
                     .disabled(isLoading)
                 }
@@ -126,7 +127,10 @@
             didFail = false
             defer { isLoading = false }
             do {
-                teams = try await store.portal(for: account).teams()
+                let output = try await services.perform(XcodeTeamListOperation.self, input: .init(account: account))
+                teams = output.teams.map {
+                    XcodeTeam(id: $0.id, name: $0.name, role: $0.role, kind: XcodeTeam.Kind(rawValue: $0.kind) ?? .developer)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 didFail = true
@@ -166,7 +170,6 @@
     }
 
     private struct SignOutSection: View {
-        let store: XcodeStore
         let account: String
         @Binding var isSigningOut: Bool
         @Binding var alert: AlertState?
@@ -188,18 +191,19 @@
                     }
                 }
                 .modifier(SignOutConfirmation(
-                    store: store, account: $signingOut, isSigningOut: $isSigningOut, alert: $alert, didSignOut: didSignOut
+                    account: $signingOut, isSigningOut: $isSigningOut, alert: $alert, didSignOut: didSignOut
                 ))
             }
         }
     }
 
     private struct SignOutConfirmation: ViewModifier {
-        let store: XcodeStore
         @Binding var account: String?
         @Binding var isSigningOut: Bool
         @Binding var alert: AlertState?
         let didSignOut: (String) -> Void
+
+        @Environment(\.appServices) private var services
 
         func body(content: Content) -> some View {
             content.confirmationDialog(
@@ -213,8 +217,11 @@
                     Task {
                         defer { isSigningOut = false }
                         do {
-                            let removed = try await store.signOut(account)
-                            didSignOut(removed)
+                            let removed = try await services.perform(
+                                XcodeAccountLogoutOperation.self,
+                                input: .init(account: account)
+                            )
+                            didSignOut(removed.username)
                         } catch {
                             alert = AlertState(String(localized: "Couldn’t Sign Out"), errorMessage: error.diagnosticMessage)
                         }
@@ -231,6 +238,7 @@
         @Binding var path: [XcodeRoute]
         @Binding var alert: AlertState?
 
+        @Environment(\.appServices) private var services
         @State private var isDownloading = false
 
         var body: some View {
@@ -266,7 +274,10 @@
             Task {
                 defer { isDownloading = false }
                 do {
-                    try await store.portal(for: account).downloadManualProfiles(for: team)
+                    _ = try await services.perform(
+                        XcodeProfileDownloadOperation.self,
+                        input: .init(account: account, team: team.id)
+                    )
                 } catch {
                     alert = AlertState(String(localized: "Error Downloading Profiles"), errorMessage: error.diagnosticMessage)
                 }
