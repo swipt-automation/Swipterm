@@ -29,7 +29,7 @@
 
         func handleCommand(_ name: String, _ invocation: HostCommandInvocation) async throws -> Int32 {
             let copies = name == "pbcopy"
-            let usage = "Usage: \(name) [-help] [-pboard general|ruler|find|font]" + (copies ? "" : " [-Prefer rtf|ps|txt]") + "\n"
+            let usage = "Usage: \(name) [-help]" + (copies ? "" : " [-Prefer rtf|ps|txt]") + "\n"
             var board = "general"
             var formats: [Format] = [.text, .postScript, .richText]
             var arguments = invocation.arguments.makeIterator()
@@ -67,15 +67,26 @@
             switch arguments.first {
             case "count":
                 response = Data(String(UIPasteboard.general.changeCount).utf8)
+            case "types":
+                let types = UIPasteboard.general.types(forItemSet: nil) ?? []
+                response = try PropertyListSerialization.data(fromPropertyList: types, format: .binary, options: 0)
             case "read" where arguments.count == 2:
                 guard let data = try content(ofType: arguments[1]) else { return 1 }
+                response = data
+            case "read" where arguments.count == 3:
+                guard let index = Int(arguments[2]), (0 ..< UIPasteboard.general.numberOfItems).contains(index),
+                      let data = UIPasteboard.general.data(
+                          forPasteboardType: arguments[1],
+                          inItemSet: IndexSet(integer: index)
+                      )?.first
+                else { return 1 }
                 response = data
             case "write":
                 let value = try await PropertyListSerialization.propertyList(from: Self.input(of: invocation), format: nil)
                 guard let items = value as? [[String: Any]],
                       items.allSatisfy({ !$0.isEmpty && $0.values.allSatisfy { $0 is String || $0 is Data } })
                 else { return 1 }
-                let count = try clipboard.replaceItems(items)
+                let count = try clipboard.replaceItems(items, localOnly: arguments.dropFirst() == ["local"])
                 response = Data(String(count).utf8)
             default:
                 return 2

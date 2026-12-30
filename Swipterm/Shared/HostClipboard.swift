@@ -192,13 +192,13 @@ final nonisolated class HostClipboard: LinuxClipboard, @unchecked Sendable {
     }
 
     @discardableResult
-    func replaceItems(_ items: [[String: Any]]) throws -> Int {
+    func replaceItems(_ items: [[String: Any]], localOnly: Bool = false) throws -> Int {
         let pasteboard = UIPasteboard.general
         let previousCount = pasteboard.changeCount
         lock.withLock {
             isWritingFromGuest = true
         }
-        pasteboard.items = items
+        pasteboard.setItems(items, options: localOnly ? [.localOnly: true] : [:])
         let updatedCount = pasteboard.changeCount
         let actualCount = pasteboard.numberOfItems
         let succeeded = actualCount == items.count && (items.isEmpty || updatedCount != previousCount)
