@@ -29,9 +29,16 @@ struct LegacyTabDrop: DropDelegate {
         let pitch = (width + spacing) / CGFloat(order.count)
         let target = Int(min(max((x + spacing / 2) / pitch, 0), CGFloat(order.count - 1)))
 
-        SessionDrag.load(from: providers) { dragged in
-            withAnimation {
-                _ = sessionManager.moveSessions(dragged, onto: order[target])
+        let targetID = order[target]
+        let services = sessionManager.services
+        SessionDrag.load(from: providers, onFailure: { error in
+            sessionManager.recordFailure(title: String(localized: "Couldn’t Move Session"), error: error)
+        }) { dragged in
+            Task {
+                _ = try? await services.perform(
+                    TabMoveOperation.self,
+                    input: .moveOnto(ids: dragged, target: targetID)
+                )
             }
         }
         return true

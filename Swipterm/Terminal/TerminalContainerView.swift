@@ -8,22 +8,30 @@ struct TerminalContainerView: View {
     let isModalPresented: Bool
     let onOpenSettings: () -> Void
 
-    @Binding var showSettings: Bool
-
+    @Environment(\.appServices) private var services
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var splitState = TerminalSplitPresentationState()
-    @State private var pendingPaste: TerminalClipboardConfirmationRequest?
+    @State private var alert: AlertState?
+
+    private var isPresentingAlert: Bool {
+        #if DEBUG || SIDELOAD
+            if sessionManager.pendingToolInstallation != nil { return true }
+        #endif
+        return alert != nil || sessionManager.pendingPasteConfirmation != nil
+            || sessionManager.isNotificationAccessDenied || sessionManager.pendingFailure != nil
+            || sessionManager.configurationIssue != nil
+    }
 
     var body: some View {
         WithPerceptionTracking {
-            let isRunning = sessionManager.services.system.state == .running
+            let services = services
+            let isRunning = services.system.state == .running
             TerminalSplitViewRepresentable(
                 sessionManager: sessionManager,
                 splitState: splitState,
                 actualHorizontalSizeClass: horizontalSizeClass,
                 isRunning: isRunning,
-                onOpenSettings: { showSettings = true },
-                onSetupCallbacks: setupCallbacks
+                onOpenSettings: onOpenSettings
             )
             .onGeometryChangeCompat(for: Bool.self) { window in
                 window.size.width > window.size.height
@@ -35,31 +43,40 @@ struct TerminalContainerView: View {
             .background {
                 if isRunning {
                     TerminalKeyboardShortcuts(
-                        onNewSession: { sessionManager.addSession() },
-                        onCloseSession: {
-                            if let id = sessionManager.activeSessionID {
-                                sessionManager.closeSession(id: id)
-                            }
+                        onNewSession: {
+                            Task { _ = try? await services.perform(TabNewOperation.self, input: .init(waitUntilStarted: false)) }
                         },
-                        onPreviousSession: { sessionManager.selectAdjacentSession(offset: -1) },
-                        onNextSession: { sessionManager.selectAdjacentSession(offset: 1) },
-                        onOpenSettings: { showSettings = true },
+                        onCloseSession: {
+                            Task { _ = try? await services.perform(TabCloseOperation.self, input: .init(target: .single(.active))) }
+                        },
+                        onPreviousSession: {
+                            Task { _ = try? await services.perform(TabSelectOperation.self, input: .init(target: .adjacent(offset: -1))) }
+                        },
+                        onNextSession: {
+                            Task { _ = try? await services.perform(TabSelectOperation.self, input: .init(target: .adjacent(offset: 1))) }
+                        },
+                        onOpenSettings: onOpenSettings,
                         onFind: { sessionManager.activeSession?.search.present() },
-                        onFindNext: { sessionManager.activeSession?.search.navigate(.older) },
-                        onFindPrevious: { sessionManager.activeSession?.search.navigate(.newer) }
+                        onFindNext: {
+                            Task { _ = try? await services.perform(TabFindOperation.self, input: .init(target: .active, action: .next)) }
+                        },
+                        onFindPrevious: {
+                            Task { _ = try? await services.perform(TabFindOperation.self, input: .init(target: .active, action: .previous)) }
+                        }
                     )
                 }
             }
+            .alert($alert)
             .alert(
                 "Paste Potentially Unsafe Text?",
                 isPresented: Binding {
-                    pendingPaste != nil
+                    sessionManager.pendingPasteConfirmation != nil
                 } set: { isPresented in
                     if !isPresented {
-                        pendingPaste = nil
+                        sessionManager.pendingPasteConfirmation = nil
                     }
                 },
-                presenting: pendingPaste
+                presenting: sessionManager.pendingPasteConfirmation
             ) { request in
                 Button("Paste") {
                     request.respond(allow: true)
@@ -75,8 +92,10 @@ struct TerminalContainerView: View {
                     let url = URL(string: UIApplication.openSettingsURLString)!
                     UIApplication.shared.open(url) { opened in
                         if !opened {
-                            let failure = TerminalFailure(errorDescription: "UIApplication.open(\(url.absoluteString)) returned false")
-                            AlertState.report(String(localized: "Couldn’t Open URL"), error: failure)
+                            alert = AlertState(
+                                String(localized: "Couldn’t Open URL"),
+                                errorMessage: "UIApplication.open(\(url.absoluteString)) returned false"
+                            )
                         }
                     }
                 }
@@ -87,75 +106,20 @@ struct TerminalContainerView: View {
             .onChangeCompat(of: isModalPresented || isPresentingAlert, initial: true) { isPresented in
                 splitState.isModalPresented = isPresented
             }
-            .onChangeCompat(of: showSettings ? nil : sessionManager.configurationIssue, initial: true) { issue in
+            .onChangeCompat(of: isModalPresented ? nil : sessionManager.configurationIssue, initial: true) { issue in
                 guard let issue else { return }
                 sessionManager.configurationIssue = nil
-                AlertState.report(String(localized: "Ghostty Configuration"), error: TerminalFailure(errorDescription: issue))
+                alert = AlertState(String(localized: "Ghostty Configuration"), errorMessage: issue)
+            }
+            .onChangeCompat(of: sessionManager.pendingFailure, initial: true) { failure in
+                guard let failure else { return }
+                sessionManager.pendingFailure = nil
+                alert = AlertState(failure.title, errorMessage: failure.message)
             }
             .onChangeCompat(of: isRunning) { isRunning in
                 if !isRunning {
                     splitState.sheet = nil
                 }
-            }
-            .onChangeCompat(of: sessionManager.sessions.isEmpty) { isEmpty in
-                guard isEmpty else { return }
-                switch sessionManager.services.system.state {
-                case .booting, .running, .shuttingDown, .failed:
-                    sessionManager.ensureInitialSession()
-                default:
-                    break
-                }
-            }
-            .onAppear {
-                sessionManager.ensureInitialSession()
-            }
-        }
-    }
-
-    private func setupCallbacks(for session: TerminalSession) {
-        let system = sessionManager.services.system
-        session.extras.onOpenURL = { urlString, _ in
-            guard let url = URL(string: urlString) else {
-                AlertState.report(String(localized: "Couldn’t Open URL"), error: URLError(.badURL, userInfo: [
-                    NSDebugDescriptionErrorKey: "URL(string:) could not parse the terminal link (\(urlString.utf8.count) bytes)",
-                ]))
-                return
-            }
-            system.pendingOpenURL = url
-        }
-        session.extras.onPasteConfirmation = { request in
-            pendingPaste = request
-        }
-        session.extras.onCommandKey = { key, modifiers in
-            guard system.state == .running else { return false }
-            if modifiers == [.command, .shift] {
-                guard key == "g" else { return false }
-                session.search.navigate(.newer)
-                return true
-            }
-            switch key {
-            case "n", "t":
-                sessionManager.addSession()
-                return true
-            case "w":
-                sessionManager.closeSession(id: session.id)
-                return true
-            case ",":
-                showSettings = true
-                return true
-            case "f":
-                session.search.present()
-                return true
-            case "g":
-                session.search.navigate(.older)
-                return true
-            case "e":
-                return session.state.performBindingAction("search_selection")
-            case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-                sessionManager.selectSession(at: Int(key)! - 1)
-                return true
-            default:
-                return false
             }
         }
     }
@@ -203,7 +167,6 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
     let actualHorizontalSizeClass: UserInterfaceSizeClass?
     let isRunning: Bool
     let onOpenSettings: () -> Void
-    let onSetupCallbacks: (TerminalSession) -> Void
 
     #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
         @Environment(StoreScreenshotLocalization.self) private var screenshotLocalization
@@ -223,9 +186,10 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
         splitViewController.maximumPrimaryColumnWidth = 320
 
         let coordinator = context.coordinator
+        let services = sessionManager.services
+        splitState.splitViewController = splitViewController
         let presentSheet = { (sheet: TerminalSplitPresentationState.Sheet) in
             coordinator.hideSidebarIfOverlay()
-            sessionManager.activeSession?.surfaceView.endEditing(true)
             coordinator.splitState.sheet = sheet
         }
         let primaryHosting = UIHostingController(
@@ -236,8 +200,9 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
                 onSelectSession: { coordinator.hideSidebarIfOverlay() },
                 onManageShortcuts: { presentSheet(.shortcuts) }
             )
+            .environment(\.appServices, services)
             #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-            .modifier(StoreScreenshotLocaleModifier(localization: screenshotLocalization))
+                .modifier(StoreScreenshotLocaleModifier(localization: screenshotLocalization))
             #endif
         )
         primaryHosting.view.backgroundColor = .clear
@@ -251,11 +216,11 @@ private struct TerminalSplitViewRepresentable: UIViewControllerRepresentable {
                 onToggleSidebar: { coordinator.toggleSidebar() },
                 onAdd: { coordinator.hideSidebarIfOverlay() },
                 presentSheet: presentSheet,
-                onOpenSettings: onOpenSettings,
-                onSetupCallbacks: onSetupCallbacks
+                onOpenSettings: onOpenSettings
             )
+            .environment(\.appServices, services)
             #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
-            .modifier(StoreScreenshotLocaleModifier(localization: screenshotLocalization))
+                .modifier(StoreScreenshotLocaleModifier(localization: screenshotLocalization))
             #endif
         )
 
@@ -389,8 +354,8 @@ private struct TerminalDetailView: View {
     let onAdd: () -> Void
     let presentSheet: (TerminalSplitPresentationState.Sheet) -> Void
     let onOpenSettings: () -> Void
-    let onSetupCallbacks: (TerminalSession) -> Void
 
+    @Environment(\.appServices) private var services
     @Environment(\.supportsVerticalToolbar) private var supportsVerticalToolbar
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -400,7 +365,8 @@ private struct TerminalDetailView: View {
 
     var body: some View {
         WithPerceptionTracking {
-            let isRunning = sessionManager.services.system.state == .running
+            let services = services
+            let isRunning = services.system.state == .running
             GeometryReader { column in
                 WithPerceptionTracking {
                     if #available(iOS 16, *) {
@@ -420,15 +386,15 @@ private struct TerminalDetailView: View {
                     switch sheet {
                     case .shortcuts:
                         NavigationStackCompat {
-                            ManageShortcutsView(services: sessionManager.services)
+                            ManageShortcutsView(sessionManager: sessionManager)
                         }
                     case .network:
-                        NetworkPanel(monitor: sessionManager.services.system.network)
+                        NetworkPanel(monitor: services.system.network)
                     case .usb:
-                        USBPanel(monitor: sessionManager.services.system.usb)
+                        USBPanel(monitor: services.system.usb)
                     case .mount:
                         MountPanel()
-                            .environment(sessionManager.services.hostMounts)
+                            .environment(services.hostMounts)
                     #if DEBUG || SIDELOAD
                         case .xcode:
                             XcodePanel(store: sessionManager.services.xcode) { installation in
@@ -454,7 +420,14 @@ private struct TerminalDetailView: View {
                 presenting: sessionManager.pendingToolInstallation
             ) { request in
                 if let shortcut = request.shortcut {
-                    Button("Install") { sessionManager.addSession(shortcut: shortcut) }
+                    Button("Install") {
+                        Task {
+                            _ = try? await services.perform(
+                                TabNewOperation.self,
+                                input: .init(shortcutValue: shortcut, waitUntilStarted: false)
+                            )
+                        }
+                    }
                 } else {
                     Button("Continue") { presentSheet(.xcode) }
                 }
@@ -467,40 +440,108 @@ private struct TerminalDetailView: View {
     }
 
     private var terminalContent: some View {
-        ZStack {
+        let services = services
+        let isInputActive = splitState.isTerminalInputActive
+        return ZStack {
             ForEach(sessionManager.sessions) { session in
                 WithPerceptionTracking {
                     let isSelected = session.id == sessionManager.activeSessionID
                     TerminalSessionContentView(
                         session: session,
-                        isActive: isSelected && splitState.isTerminalInputActive && session.phase == .running && !session.search.isEditing,
-                        isVisible: isSelected
+                        isActive: isSelected && isInputActive && session.phase == .running && !session.search.isEditing,
+                        isVisible: isSelected,
+                        onCommandKey: { key, modifiers in
+                            handleCommandKey(key, modifiers: modifiers, in: session)
+                        }
                     ) {
-                        sessionManager.closeSession(id: session.id)
+                        Task {
+                            _ = try? await services.perform(
+                                TabCloseOperation.self,
+                                input: .init(target: .single(.id(session.id)))
+                            )
+                        }
                     }
                     .opacity(isSelected ? 1 : 0)
                     .zIndex(isSelected ? 1 : 0)
                     .allowsHitTesting(isSelected)
-                    .onAppear {
-                        onSetupCallbacks(session)
-                    }
-                    .onChangeCompat(of: isSelected, initial: true) { isSelected in
-                        session.search.setSurfaceActive(isSelected)
-                    }
                 }
             }
         }
+        .onPreferenceChange(TerminalSessionAlertPreference.self) { isPresented in
+            splitState.isSessionAlertPresented = isPresented
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if horizontalSizeClass != .regular, let session = sessionManager.activeSession {
-                FindDock(search: session.search, isFloating: false)
+                FindDock(sessionID: session.id, search: session.search, isFloating: false, isInputActive: isInputActive)
                     .id(session.id)
             }
         }
         .overlay {
             if horizontalSizeClass == .regular, let session = sessionManager.activeSession {
-                FindDock(search: session.search, isFloating: true)
+                FindDock(sessionID: session.id, search: session.search, isFloating: true, isInputActive: isInputActive)
                     .id(session.id)
             }
+        }
+    }
+
+    private func handleCommandKey(
+        _ key: String,
+        modifiers: UIKeyModifierFlags,
+        in session: TerminalSession
+    ) -> Bool {
+        let services = services
+        guard services.system.state == .running else { return false }
+        if modifiers == [.command, .shift] {
+            guard key == "g" else { return false }
+            Task {
+                _ = try? await services.perform(
+                    TabFindOperation.self,
+                    input: .init(target: .id(session.id), action: .previous)
+                )
+            }
+            return true
+        }
+        switch key {
+        case "n", "t":
+            Task {
+                _ = try? await services.perform(TabNewOperation.self, input: .init(waitUntilStarted: false))
+            }
+            return true
+        case "w":
+            Task {
+                _ = try? await services.perform(
+                    TabCloseOperation.self,
+                    input: .init(target: .single(.id(session.id)))
+                )
+            }
+            return true
+        case ",":
+            onOpenSettings()
+            return true
+        case "f":
+            session.search.present()
+            return true
+        case "g":
+            Task {
+                _ = try? await services.perform(
+                    TabFindOperation.self,
+                    input: .init(target: .id(session.id), action: .next)
+                )
+            }
+            return true
+        case "e":
+            return session.findSelection()
+        case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+            let index = Int(key)! - 1
+            Task {
+                _ = try? await services.perform(
+                    TabSelectOperation.self,
+                    input: .init(target: .position(index))
+                )
+            }
+            return true
+        default:
+            return false
         }
     }
 
@@ -515,15 +556,15 @@ private struct TerminalDetailView: View {
             }
             if #available(iOS 27.1, *), usesVerticalToolbar {
                 if horizontalSizeClass == .regular, splitState.isTerminalInputActive,
-                   let keyboardFrame = SoftwareKeyboardTracker.shared.frame, let session = sessionManager.activeSession
+                   let keyboardFrame = SoftwareKeyboardTracker.shared.frame, sessionManager.activeSession != nil
                 {
-                    let showsMenu = fitsKeyboardMenu(above: keyboardFrame, in: session.surfaceView.window)
+                    let showsMenu = fitsKeyboardMenu(above: keyboardFrame, in: splitState.window)
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if showsMenu {
                             moreMenu
                                 .menuOrder(.fixed)
                         }
-                        Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down", action: session.surfaceView.hideKeyboard)
+                        Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down", action: splitState.hideKeyboard)
                     }
                     .axisBehavior(.verticalPreferred)
                 } else {
@@ -605,8 +646,8 @@ private struct TerminalDetailView: View {
     @available(iOS 27.1, *)
     @ToolbarContentBuilder
     private var verticalActions: some ToolbarContent {
-        let system = sessionManager.services.system
-        let needsMigration = sessionManager.services.containers.needsFileSystemMigration
+        let system = services.system
+        let needsMigration = services.containers.needsFileSystemMigration
         ToolbarItemGroup(placement: .topBarTrailing) {
             NewSessionMenu(sessionManager: sessionManager, onAdd: onAdd) {
                 presentSheet(.shortcuts)
@@ -643,10 +684,10 @@ private struct TerminalDetailView: View {
 
     private var moreMenu: some View {
         WithPerceptionTracking {
-            let system = sessionManager.services.system
+            let system = services.system
             let hasNewPorts = system.network.hasNewPorts
             let hasNewDevices = system.usb.hasNewDevices
-            let needsMigration = sessionManager.services.containers.needsFileSystemMigration
+            let needsMigration = services.containers.needsFileSystemMigration
             Menu {
                 Section("New") {
                     NewSessionMenuItems(sessionManager: sessionManager, onAdd: onAdd)
@@ -695,7 +736,7 @@ private struct TerminalDetailView: View {
                 Label("Mount", systemImage: "folder")
             }
             #if DEBUG || SIDELOAD
-                let xcode = sessionManager.services.xcode
+                let xcode = services.xcode
                 if xcode.isAvailable {
                     Button {
                         presentSheet(.xcode)
@@ -713,7 +754,7 @@ private struct TerminalDetailView: View {
 
     @ViewBuilder
     private var findAndSettings: some View {
-        let needsMigration = sessionManager.services.containers.needsFileSystemMigration
+        let needsMigration = services.containers.needsFileSystemMigration
         Button {
             sessionManager.activeSession?.search.present()
         } label: {
@@ -728,7 +769,7 @@ private struct TerminalDetailView: View {
     }
 
     private var powerSection: some View {
-        let system = sessionManager.services.system
+        let system = services.system
         return Section("Power") {
             Button(action: system.shutDown) {
                 Label("Poweroff", systemImage: "power")

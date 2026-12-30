@@ -2,7 +2,6 @@ import Combine
 import Foundation
 import GhosttyTerminal
 import Perception
-import UIKit
 
 @Perceptible
 final class TerminalExtras: NSObject,
@@ -13,20 +12,24 @@ final class TerminalExtras: NSObject,
     TerminalSurfaceBellDelegate,
     TerminalSurfaceDesktopNotificationDelegate,
     TerminalSurfacePwdDelegate,
+    TerminalSurfaceScrollbarDelegate,
     TerminalSurfaceCommandFinishedDelegate,
     TerminalSurfaceLifecycleDelegate,
     TerminalSurfaceColorChangeDelegate,
+    TerminalSurfaceFontSizeDelegate,
     TerminalSurfaceOpenURLDelegate,
     TerminalSurfaceClipboardConfirmationDelegate,
     TerminalSurfaceSearchDelegate
 {
     @PerceptionIgnored let state: TerminalViewState
-    @PerceptionIgnored var onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
     @PerceptionIgnored var onOpenURL: ((String, TerminalOpenURLKind) -> Void)?
     @PerceptionIgnored var onPasteConfirmation: ((TerminalClipboardConfirmationRequest) -> Void)?
     @PerceptionIgnored var onDesktopNotification: ((String, String) -> Void)?
+    @PerceptionIgnored var onAttachSurface: ((TerminalSurface) -> Void)?
+    @PerceptionIgnored var onDetachSurface: (() -> Void)?
 
     private(set) var title = ""
+    private(set) var workingDirectory: String?
     private(set) var backgroundColor: TerminalColor
 
     @PerceptionIgnored private var cancellables: Set<AnyCancellable> = []
@@ -34,10 +37,16 @@ final class TerminalExtras: NSObject,
     init(state: TerminalViewState) {
         self.state = state
         backgroundColor = state.backgroundColor
+        workingDirectory = state.workingDirectory
         super.init()
         state.$title
             .sink { [weak self] title in
                 self?.title = title
+            }
+            .store(in: &cancellables)
+        state.$workingDirectory
+            .sink { [weak self] directory in
+                self?.workingDirectory = directory
             }
             .store(in: &cancellables)
         state.$backgroundColor
@@ -76,20 +85,30 @@ final class TerminalExtras: NSObject,
         state.terminalDidChangeWorkingDirectory(path)
     }
 
+    func terminalDidUpdateScrollbar(_ scrollbar: TerminalScrollbar) {
+        state.terminalDidUpdateScrollbar(scrollbar)
+    }
+
     func terminalDidFinishCommand(exitCode: Int?, durationNanos: UInt64) {
         state.terminalDidFinishCommand(exitCode: exitCode, durationNanos: durationNanos)
     }
 
     func terminalDidAttachSurface(_ surface: TerminalSurface) {
         state.terminalDidAttachSurface(surface)
+        onAttachSurface?(surface)
     }
 
     func terminalDidDetachSurface() {
         state.terminalDidDetachSurface()
+        onDetachSurface?()
     }
 
     func terminalDidChangeColor(_ change: TerminalColorChange) {
         state.terminalDidChangeColor(change)
+    }
+
+    func terminalDidChangeFontSize(_ fontSize: Float) {
+        state.terminalDidChangeFontSize(fontSize)
     }
 
     func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {

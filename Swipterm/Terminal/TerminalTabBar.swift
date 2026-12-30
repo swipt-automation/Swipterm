@@ -11,6 +11,7 @@ struct TerminalTabBar: View {
     private static let padding: CGFloat = 3
     private static let spacing: CGFloat = 2
 
+    @Environment(\.appServices) private var services
     @State private var edgeScroller = TabEdgeScroller()
 
     var body: some View {
@@ -54,6 +55,7 @@ struct TerminalTabBar: View {
     }
 
     private func tabStrip(width: CGFloat) -> some View {
+        let services = services
         let visibleCount = CGFloat(min(sessionManager.sessions.count, Self.maximumVisibleTabs))
         let tabWidth = max((width - Self.padding * 2 - Self.spacing * (visibleCount - 1)) / visibleCount, 0)
         return ScrollViewReader { proxy in
@@ -69,8 +71,22 @@ struct TerminalTabBar: View {
                             TerminalTabItem(
                                 session: session,
                                 isSelected: session.id == sessionManager.activeSessionID,
-                                onSelect: { sessionManager.activeSessionID = session.id },
-                                onClose: { sessionManager.closeSession(id: session.id) }
+                                onSelect: {
+                                    Task {
+                                        _ = try? await services.perform(
+                                            TabSelectOperation.self,
+                                            input: .init(target: .selector(.id(session.id)))
+                                        )
+                                    }
+                                },
+                                onClose: {
+                                    Task {
+                                        _ = try? await services.perform(
+                                            TabCloseOperation.self,
+                                            input: .init(target: .single(.id(session.id)))
+                                        )
+                                    }
+                                }
                             )
                             .frame(width: tabWidth, height: Self.height - Self.padding * 2)
                             .contentShape(.dragPreview, Capsule())

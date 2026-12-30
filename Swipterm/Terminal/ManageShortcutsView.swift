@@ -2,23 +2,50 @@ import Perception
 import SwiftUI
 
 struct ManageShortcutsView: View {
-    let services: AppServices
+    let sessionManager: TerminalSessionManager
 
+    @Environment(\.appServices) private var services
     @State private var suggestions: [TerminalShortcut]?
     @State private var editing: TerminalShortcut?
+    @State private var editMode: EditMode = .inactive
     @State private var alert: AlertState?
 
     var body: some View {
         WithPerceptionTracking {
-            let commands = Set(services.settings.shortcuts.map(\.command))
+            let services = services
+            let shortcuts = sessionManager.shortcuts
+            let commands = Set(shortcuts.map(\.command))
             let visibleSuggestions = (suggestions ?? []).filter { !commands.contains($0.command) }
             List {
-                if !services.settings.shortcuts.isEmpty {
+                if !shortcuts.isEmpty {
                     Section("Shortcuts") {
-                        ForEach(services.settings.shortcuts) { shortcut in
+                        ForEach(shortcuts) { shortcut in
                             row(shortcut)
                         }
-                        .onDelete { services.settings.shortcuts.remove(atOffsets: $0) }
+                        .onDelete { offsets in
+                            Task {
+                                do {
+                                    _ = try await services.perform(
+                                        TabShortcutDeleteOperation.self,
+                                        input: .offsets(offsets)
+                                    )
+                                } catch {
+                                    alert = AlertState(String(localized: "Shortcuts"), errorMessage: error.diagnosticMessage)
+                                }
+                            }
+                        }
+                        .onMove { source, destination in
+                            Task {
+                                do {
+                                    _ = try await services.perform(
+                                        TabShortcutMoveOperation.self,
+                                        input: .offsets(source: source, destination: destination)
+                                    )
+                                } catch {
+                                    alert = AlertState(String(localized: "Shortcuts"), errorMessage: error.diagnosticMessage)
+                                }
+                            }
+                        }
                     }
                 }
                 if !visibleSuggestions.isEmpty {
@@ -30,7 +57,7 @@ struct ManageShortcutsView: View {
                 }
             }
             .overlay {
-                if suggestions != nil, services.settings.shortcuts.isEmpty, visibleSuggestions.isEmpty {
+                if suggestions != nil, shortcuts.isEmpty, visibleSuggestions.isEmpty {
                     ContentUnavailableViewCompat(title: "No Shortcuts", systemImage: "terminal")
                 }
             }
@@ -43,21 +70,43 @@ struct ManageShortcutsView: View {
                     } label: {
                         Label("New Shortcut", systemImage: "plus")
                     }
+                    .disabled(editMode.isEditing)
+                }
+            }
+            .toolbarItemCompat(isPresent: !shortcuts.isEmpty, placement: .navigationBarLeading) {
+                EditButton()
+            }
+            .environment(\.editMode, $editMode)
+            .onChangeCompat(of: shortcuts.isEmpty) { isEmpty in
+                if isEmpty {
+                    editMode = .inactive
                 }
             }
             .sheet(item: $editing) { shortcut in
                 WithPerceptionTracking {
+                    let isNew = !sessionManager.shortcuts.contains { $0.id == shortcut.id }
                     NavigationStackCompat {
                         ShortcutEditorView(
                             shortcut: shortcut,
-                            isNew: !services.settings.shortcuts.contains { $0.id == shortcut.id }
+                            isNew: isNew
                         ) { saved in
-                            if let index = services.settings.shortcuts.firstIndex(where: { $0.id == saved.id }) {
-                                services.settings.shortcuts[index] = saved
-                            } else {
-                                services.settings.shortcuts.append(saved)
+                            do {
+                                let stored: TerminalShortcut = if sessionManager.shortcuts.contains(where: { $0.id == saved.id }) {
+                                    try await services.perform(
+                                        TabShortcutUpdateOperation.self,
+                                        input: .replace(saved)
+                                    )
+                                } else {
+                                    try await services.perform(
+                                        TabShortcutAddOperation.self,
+                                        input: .value(saved)
+                                    )
+                                }
+                                return sessionManager.shortcuts.contains(stored)
+                            } catch {
+                                alert = AlertState(String(localized: "Shortcuts"), errorMessage: error.diagnosticMessage)
+                                return false
                             }
-                            return services.settings.shortcuts.contains(saved)
                         }
                     }
                 }
@@ -69,11 +118,11 @@ struct ManageShortcutsView: View {
 
     private func loadSuggestions() async {
         do {
-            guard let container = services.containers.activeContainer else { throw ContainerError.noMachine }
-            suggestions = try await TerminalShortcut.suggestions(
-                fileSystem: services.system.guestFileSystem,
-                user: container.metadata.defaultUser
+            let output = try await services.perform(
+                TabShortcutListOperation.self,
+                input: .init(includeSuggested: true, suggestedOnly: true, excludingConfiguredSuggestions: false)
             )
+            suggestions = output.suggested ?? []
         } catch {
             guard !Task.isCancelled else { return }
             alert = AlertState(String(localized: "Couldn’t Load Suggestions"), errorMessage: error.diagnosticMessage, actions: [
@@ -92,7 +141,9 @@ struct ManageShortcutsView: View {
             .filter { !$0.isEmpty }
             .joined(separator: "; ")
         return Button {
-            editing = shortcut
+            if !editMode.isEditing {
+                editing = shortcut
+            }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: shortcut.symbolName)
@@ -137,9 +188,10 @@ struct ManageShortcutsView: View {
 private struct ShortcutEditorView: View {
     @State var shortcut: TerminalShortcut
     let isNew: Bool
-    let onSave: (TerminalShortcut) -> Bool
+    let onSave: (TerminalShortcut) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    @State private var isSaving = false
 
     var body: some View {
         Form {
@@ -178,11 +230,17 @@ private struct ShortcutEditorView: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(isNew ? "Add" : "Save") {
-                    if onSave(shortcut) {
-                        dismiss()
+                    guard !isSaving else { return }
+                    isSaving = true
+                    Task {
+                        let succeeded = await onSave(shortcut)
+                        isSaving = false
+                        if succeeded {
+                            dismiss()
+                        }
                     }
                 }
-                .disabled(shortcut.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(isSaving || shortcut.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
     }

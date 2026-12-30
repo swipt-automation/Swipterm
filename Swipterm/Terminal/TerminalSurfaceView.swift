@@ -1,3 +1,4 @@
+import Combine
 import GameController
 import GhosttyTerminal
 import Perception
@@ -24,16 +25,57 @@ extension UIView {
 }
 
 struct TerminalSurfaceView: View {
-    let surfaceView: SurfaceView
-    let state: TerminalViewState
+    private let externalSurfaceView: SurfaceView?
+    private let state: TerminalViewState
+    private let delegate: TerminalExtras?
+    private let pasteStaging: HostPasteStaging?
+    private let onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
+    private let isSessionSurface: Bool
     let isActive: Bool
     let isVisible: Bool
 
     @Environment(\.colorScheme) private var colorScheme
 
+    init(
+        surfaceView: SurfaceView,
+        state: TerminalViewState,
+        isActive: Bool,
+        isVisible: Bool
+    ) {
+        externalSurfaceView = surfaceView
+        self.state = state
+        delegate = nil
+        pasteStaging = nil
+        onCommandKey = nil
+        isSessionSurface = false
+        self.isActive = isActive
+        self.isVisible = isVisible
+    }
+
+    init(
+        session: TerminalSession,
+        isActive: Bool,
+        isVisible: Bool,
+        onCommandKey: ((String, UIKeyModifierFlags) -> Bool)? = nil
+    ) {
+        externalSurfaceView = nil
+        state = session.state
+        delegate = session.extras
+        pasteStaging = session.services.pasteStaging
+        self.onCommandKey = onCommandKey
+        isSessionSurface = true
+        self.isActive = isActive
+        self.isVisible = isVisible
+    }
+
     var body: some View {
         Representable(
-            surfaceView: surfaceView,
+            externalSurfaceView: externalSurfaceView,
+            state: state,
+            delegate: delegate,
+            pasteStaging: pasteStaging,
+            onCommandKey: onCommandKey,
+            isSessionSurface: isSessionSurface,
             isActive: isActive,
             isVisible: isVisible
         )
@@ -47,18 +89,37 @@ struct TerminalSurfaceView: View {
     }
 
     private struct Representable: UIViewRepresentable {
-        let surfaceView: SurfaceView
+        let externalSurfaceView: SurfaceView?
+        let state: TerminalViewState
+        let delegate: TerminalExtras?
+        let pasteStaging: HostPasteStaging?
+        let onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
+        let isSessionSurface: Bool
         let isActive: Bool
         let isVisible: Bool
 
         func makeUIView(context _: Context) -> HostContainerView {
             let host = HostContainerView()
-            host.attach(surfaceView)
+            _ = host.resolveSurface(
+                external: externalSurfaceView,
+                state: state,
+                delegate: delegate,
+                pasteStaging: pasteStaging,
+                onCommandKey: onCommandKey,
+                isSessionSurface: isSessionSurface
+            )
             return host
         }
 
         func updateUIView(_ host: HostContainerView, context _: Context) {
-            host.attach(surfaceView)
+            let surfaceView = host.resolveSurface(
+                external: externalSurfaceView,
+                state: state,
+                delegate: delegate,
+                pasteStaging: pasteStaging,
+                onCommandKey: onCommandKey,
+                isSessionSurface: isSessionSurface
+            )
             surfaceView.setSurfaceVisible(isVisible)
             surfaceView.syncFocus(isActive: isActive && isVisible)
         }
@@ -70,6 +131,7 @@ struct TerminalSurfaceView: View {
 
     final class HostContainerView: UIView {
         private weak var attachedSurface: SurfaceView?
+        private var ownedSurface: SurfaceView?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -80,6 +142,39 @@ struct TerminalSurfaceView: View {
         @available(*, unavailable)
         required init?(coder _: NSCoder) {
             fatalError()
+        }
+
+        func resolveSurface(
+            external: SurfaceView?,
+            state: TerminalViewState,
+            delegate: TerminalExtras?,
+            pasteStaging: HostPasteStaging?,
+            onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?,
+            isSessionSurface: Bool
+        ) -> SurfaceView {
+            if let external {
+                attach(external)
+                return external
+            }
+            let surface: SurfaceView
+            if let existing = ownedSurface {
+                surface = existing
+            } else {
+                let created = SurfaceView(state: state, delegate: delegate!)
+                #if SWIPTERM_STORE_SCREENSHOTS && targetEnvironment(simulator)
+                    if isSessionSurface {
+                        created.accessibilityIdentifier = "store-screenshot-terminal"
+                        created.isAccessibilityElement = true
+                    }
+                #endif
+                ownedSurface = created
+                surface = created
+            }
+            surface.pasteStaging = pasteStaging
+            surface.onCommandKey = onCommandKey
+            surface.configuration = state.configuration
+            attach(surface)
+            return surface
         }
 
         func attach(_ surface: SurfaceView) {
@@ -100,8 +195,16 @@ struct TerminalSurfaceView: View {
         }
 
         func detachIfOwned() {
-            guard let surface = attachedSurface else { return }
-            if surface.superview === self {
+            if let owned = ownedSurface {
+                owned.pasteStaging = nil
+                owned.onCommandKey = nil
+                owned.setSurfaceVisible(false)
+                owned.syncFocus(isActive: false)
+                if owned.superview === self {
+                    owned.removeFromSuperview()
+                }
+                ownedSurface = nil
+            } else if let surface = attachedSurface, surface.superview === self {
                 surface.setSurfaceVisible(false)
                 surface.removeFromSuperview()
             }
@@ -136,11 +239,13 @@ struct TerminalSurfaceView: View {
         ].compactMap { title, key in title.map { ($0, key) } })
 
         var pasteStaging: HostPasteStaging?
+        var onCommandKey: ((String, UIKeyModifierFlags) -> Bool)?
 
         fileprivate var acceptsPaste: Bool {
             isInputActive && pasteStaging != nil
         }
 
+        private var cancellables: Set<AnyCancellable> = []
         private var interceptedPresses: Set<UIPress> = []
         private var isInputActive = false
         private var needsFocusSync = false
@@ -172,6 +277,11 @@ struct TerminalSurfaceView: View {
             controller = state.controller
             configuration = state.configuration
             self.delegate = delegate
+            state.$configuration
+                .sink { [weak self] options in
+                    self?.configuration = options
+                }
+                .store(in: &cancellables)
         }
 
         @available(*, unavailable)
@@ -186,12 +296,6 @@ struct TerminalSurfaceView: View {
             needsFocusSync = true
             guard window != nil else { return }
             applyPendingFocusSync()
-        }
-
-        func hideKeyboard() {
-            isInputActive = true
-            needsFocusSync = false
-            window?.endEditing(true)
         }
 
         override func willMove(toWindow newWindow: UIWindow?) {
@@ -584,7 +688,7 @@ struct TerminalSurfaceView: View {
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             var remaining = presses
-            let onCommandKey = (delegate as? TerminalExtras)?.onCommandKey
+            let onCommandKey = onCommandKey
             for press in presses {
                 guard let key = press.key else { continue }
                 let modifiers = key.modifierFlags.intersection([.command, .control, .alternate, .shift])

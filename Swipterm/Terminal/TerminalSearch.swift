@@ -4,7 +4,7 @@ import Perception
 
 @Perceptible
 final class TerminalSearch {
-    enum Direction {
+    nonisolated enum Direction: String, Codable, Hashable, Sendable {
         case older
         case newer
 
@@ -14,6 +14,13 @@ final class TerminalSearch {
             case .newer: "navigate_search:previous"
             }
         }
+    }
+
+    nonisolated struct Snapshot: Codable, Equatable, Sendable {
+        let isPresented: Bool
+        let query: String
+        let total: Int
+        let selected: Int?
     }
 
     private(set) var isPresented = false
@@ -34,14 +41,27 @@ final class TerminalSearch {
         (total ?? 0) > 0
     }
 
+    var snapshot: Snapshot {
+        Snapshot(
+            isPresented: isPresented,
+            query: query,
+            total: total ?? 0,
+            selected: selected
+        )
+    }
+
     private static let noResultsDelay: TimeInterval = 0.4
     private static let maximumQueryLength = 512
+    private static let surfaceSettleAttempts = 50
+    private static let surfaceSettlePollInterval: TimeInterval = 0.01
 
     @PerceptionIgnored private let terminal: TerminalViewState
+    @PerceptionIgnored private let prepareSurface: () -> Void
+    @PerceptionIgnored private let headlessMatchCount: (String) -> Int
     @PerceptionIgnored private var pacer = FindQueryPacer()
     @PerceptionIgnored private var needle = ""
-    @PerceptionIgnored private var isSurfaceActive = true
     @PerceptionIgnored private var delayGeneration = 0
+    @PerceptionIgnored private var searchGeneration = 0
     @PerceptionIgnored private var noResultsGeneration = 0
 
     @PerceptionIgnored private var pendingSelection: Direction?
@@ -51,14 +71,20 @@ final class TerminalSearch {
     @PerceptionIgnored private var reportedSelected: Int??
     @PerceptionIgnored private var isFlushScheduled = false
 
-    init(terminal: TerminalViewState) {
+    init(
+        terminal: TerminalViewState,
+        prepareSurface: @escaping () -> Void = {},
+        headlessMatchCount: @escaping (String) -> Int = { _ in 0 }
+    ) {
         self.terminal = terminal
+        self.prepareSurface = prepareSurface
+        self.headlessMatchCount = headlessMatchCount
         terminal.onSearch = { [weak self] event in
             self?.surfaceDidReport(event)
         }
     }
 
-    func present(needle: String? = nil) {
+    func present(needle: String? = nil, focusField: Bool = true) {
         if !isPresented {
             isPresented = true
         }
@@ -71,7 +97,9 @@ final class TerminalSearch {
         } else if self.needle != query {
             submit(selecting: nil)
         }
-        requestFieldFocus()
+        if focusField {
+            requestFieldFocus()
+        }
     }
 
     func takeFieldFocusRequest() -> Bool {
@@ -85,6 +113,7 @@ final class TerminalSearch {
     }
 
     func dismiss() {
+        searchGeneration += 1
         guard isPresented else { return }
         isPresented = false
         isEditing = false
@@ -93,7 +122,16 @@ final class TerminalSearch {
         pacer.reset()
         needle = ""
         clearResults()
-        terminal.performBindingAction("end_search")
+        _ = terminal.performBindingAction("end_search")
+    }
+
+    func clear() {
+        dismiss()
+        if !query.isEmpty {
+            query = ""
+        }
+        needle = ""
+        clearResults()
     }
 
     func edit(_ text: String) {
@@ -110,17 +148,87 @@ final class TerminalSearch {
         }
     }
 
-    func search(for text: String) {
+    func search(for text: String, focusField: Bool = true) {
+        if !isPresented {
+            isPresented = true
+        }
         query = Self.normalized(text)
         submit(selecting: .older)
-        requestFieldFocus()
+        if focusField {
+            requestFieldFocus()
+        }
     }
 
     func navigate(_ direction: Direction) {
+        navigate(direction, focusFieldWhenPresenting: true)
+    }
+
+    @discardableResult
+    func find(_ text: String) async -> Snapshot {
+        let normalized = Self.normalized(text)
+        guard !normalized.isEmpty else {
+            clear()
+            return snapshot
+        }
+        if !isPresented {
+            isPresented = true
+        }
+        query = normalized
+        submit(selecting: .older)
+        return await waitForSettledResult(
+            generation: searchGeneration,
+            expectingSelectionChangeFrom: nil
+        )
+    }
+
+    @discardableResult
+    func navigateAsync(_ direction: Direction) async -> Snapshot {
+        if !isPresented {
+            present(focusField: false)
+        }
+        guard isPresented, !query.isEmpty else { return snapshot }
+        if needle.isEmpty || !Self.isSameNeedle(needle, query) {
+            submit(selecting: direction)
+            return await waitForSettledResult(
+                generation: searchGeneration,
+                expectingSelectionChangeFrom: nil
+            )
+        }
+        if terminal.surface == nil {
+            navigate(direction, focusFieldWhenPresenting: false)
+            return snapshot
+        }
+        if total == 0 {
+            return snapshot
+        }
+        let previousSelected = selected
+        let expectChange = (total ?? 0) > 1 ? previousSelected : nil
+        searchGeneration += 1
+        let generation = searchGeneration
+        navigate(direction, focusFieldWhenPresenting: false)
+        return await waitForSettledResult(
+            generation: generation,
+            expectingSelectionChangeFrom: expectChange
+        )
+    }
+
+    func surfaceDidAttach() {
+        guard isPresented, !needle.isEmpty else { return }
+        if selected == nil {
+            pendingSelection = .older
+        }
+        _ = terminal.performBindingAction("search:\(needle)")
+    }
+
+    private func navigate(_ direction: Direction, focusFieldWhenPresenting: Bool) {
         guard isPresented else {
-            present()
+            present(focusField: focusFieldWhenPresenting)
             if isPresented, !needle.isEmpty {
-                pendingSelection = direction
+                if terminal.surface == nil {
+                    applyHeadlessNavigation(direction)
+                } else {
+                    pendingSelection = direction
+                }
             }
             return
         }
@@ -129,24 +237,15 @@ final class TerminalSearch {
             return
         }
         needle = query
-        guard isSurfaceActive else { return }
+        guard terminal.surface != nil else {
+            applyHeadlessNavigation(direction)
+            return
+        }
         if hasMatches {
             pendingSelection = nil
-            terminal.performBindingAction(direction.bindingAction)
+            _ = terminal.performBindingAction(direction.bindingAction)
         } else if total == nil {
             pendingSelection = direction
-        }
-    }
-
-    func setSurfaceActive(_ isActive: Bool) {
-        guard isActive != isSurfaceActive else { return }
-        isSurfaceActive = isActive
-        guard isPresented, !needle.isEmpty else { return }
-        if isActive {
-            terminal.performBindingAction("search:\(needle)")
-        } else {
-            clearResults()
-            terminal.performBindingAction("search:")
         }
     }
 
@@ -163,14 +262,83 @@ final class TerminalSearch {
 
     private func submit(selecting direction: Direction?) {
         delayGeneration += 1
+        searchGeneration += 1
         pacer.searched(query)
         needle = query
         FindHistory.shared.add(needle)
         clearResults()
-        pendingSelection = needle.isEmpty ? nil : direction
-        if isSurfaceActive {
-            terminal.performBindingAction("search:\(needle)")
+        guard !needle.isEmpty else {
+            _ = terminal.performBindingAction("search:")
+            return
         }
+        prepareSurface()
+        pendingSelection = direction
+        if terminal.performBindingAction("search:\(needle)") {
+            Trace.decision("search_backend", outcome: "ghostty_surface")
+        } else {
+            Trace.decision("search_backend", outcome: "headless_buffer")
+            applyHeadlessResults(selecting: direction)
+        }
+    }
+
+    private func applyHeadlessResults(selecting direction: Direction?) {
+        let count = headlessMatchCount(needle)
+        pendingSelection = nil
+        total = count
+        if let direction, count > 0 {
+            selected = direction == .newer ? count - 1 : 0
+        } else {
+            selected = nil
+        }
+        showsNoResults = count == 0
+    }
+
+    private func applyHeadlessNavigation(_ direction: Direction) {
+        let count = headlessMatchCount(needle)
+        pendingSelection = nil
+        total = count
+        showsNoResults = count == 0
+        guard count > 0 else {
+            selected = nil
+            return
+        }
+        switch direction {
+        case .older:
+            selected = selected.map { ($0 + 1) % count } ?? 0
+        case .newer:
+            selected = selected.map { ($0 - 1 + count) % count } ?? (count - 1)
+        }
+    }
+
+    private func waitForSettledResult(
+        generation: Int,
+        expectingSelectionChangeFrom previousSelected: Int?
+    ) async -> Snapshot {
+        for _ in 0 ..< Self.surfaceSettleAttempts {
+            if searchGeneration != generation || !isPresented || terminal.surface == nil {
+                break
+            }
+            if isFlushScheduled {
+                flushReports()
+            }
+            if let total {
+                if total == 0 {
+                    return snapshot
+                }
+                if let selected, previousSelected == nil || selected != previousSelected {
+                    return snapshot
+                }
+            }
+            terminal.controller.tick()
+            if isFlushScheduled {
+                flushReports()
+            }
+            try? await Task.sleep(seconds: Self.surfaceSettlePollInterval)
+        }
+        if searchGeneration == generation, isPresented, !needle.isEmpty, total == nil {
+            applyHeadlessResults(selecting: .older)
+        }
+        return snapshot
     }
 
     private func clearResults() {
@@ -206,7 +374,7 @@ final class TerminalSearch {
     private func requestPendingSelection() {
         guard let direction = pendingSelection, hasMatches, selected == nil else { return }
         pendingSelection = nil
-        terminal.performBindingAction(direction.bindingAction)
+        _ = terminal.performBindingAction(direction.bindingAction)
     }
 
     private func surfaceDidReport(_ event: TerminalSearchEvent) {
@@ -238,7 +406,7 @@ final class TerminalSearch {
         let newSelected = reportedSelected
         reportedTotal = nil
         reportedSelected = nil
-        guard isPresented, isSurfaceActive, !needle.isEmpty else { return }
+        guard isPresented, !needle.isEmpty else { return }
         if let newSelected {
             if newSelected != selected {
                 selected = newSelected

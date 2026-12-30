@@ -10,6 +10,8 @@ struct TerminalSidebarView: View {
     let onSelectSession: () -> Void
     let onManageShortcuts: () -> Void
 
+    @Environment(\.appServices) private var services
+
     var body: some View {
         WithPerceptionTracking {
             let theme = sessionManager.activeSession?.extras.backgroundColor
@@ -67,18 +69,29 @@ struct TerminalSidebarView: View {
     }
 
     private var sessionList: some View {
-        ScrollView {
+        let services = services
+        return ScrollView {
             ReorderableSessionStack(sessionManager: sessionManager, axis: .vertical, spacing: 4) { session in
                 WithPerceptionTracking {
                     TerminalSidebarRow(
                         session: session,
                         isSelected: session.id == sessionManager.activeSessionID,
                         onSelect: {
-                            sessionManager.activeSessionID = session.id
+                            Task {
+                                _ = try? await services.perform(
+                                    TabSelectOperation.self,
+                                    input: .init(target: .selector(.id(session.id)))
+                                )
+                            }
                             onSelectSession()
                         },
                         onClose: {
-                            sessionManager.closeSession(id: session.id)
+                            Task {
+                                _ = try? await services.perform(
+                                    TabCloseOperation.self,
+                                    input: .init(target: .single(.id(session.id)))
+                                )
+                            }
                         }
                     )
                 }
@@ -115,17 +128,27 @@ struct NewSessionMenuItems: View {
     let sessionManager: TerminalSessionManager
     let onAdd: () -> Void
 
+    @Environment(\.appServices) private var services
+
     var body: some View {
         WithPerceptionTracking {
+            let services = services
             Button {
-                sessionManager.addSession()
+                Task {
+                    _ = try? await services.perform(TabNewOperation.self, input: .init(waitUntilStarted: false))
+                }
                 onAdd()
             } label: {
                 Label("New Terminal", systemImage: "plus")
             }
-            ForEach(sessionManager.services.settings.shortcuts) { shortcut in
+            ForEach(sessionManager.shortcuts) { shortcut in
                 Button {
-                    sessionManager.addSession(shortcut: shortcut)
+                    Task {
+                        _ = try? await services.perform(
+                            TabNewOperation.self,
+                            input: .init(shortcutValue: shortcut, waitUntilStarted: false)
+                        )
+                    }
                     onAdd()
                 } label: {
                     Label {

@@ -8,21 +8,28 @@ struct ReorderableSessionStack<Content: View>: View {
     let spacing: CGFloat
     var edgeScroller: TabEdgeScroller?
     @ViewBuilder let content: (TerminalSession) -> Content
+    @Environment(\.appServices) private var services
     @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         WithPerceptionTracking {
+            let services = services
             if #available(iOS 27.0, *) {
                 let container = stack {
                     ForEach(sessionManager.sessions, content: content)
                         .reorderable()
                 }
                 .reorderContainer(for: TerminalSession.self) { difference in
-                    switch difference.destination.position {
-                    case let .before(id):
-                        sessionManager.moveSessions(difference.sources, before: id)
-                    case .end:
-                        sessionManager.moveSessions(difference.sources, before: nil)
+                    let target: UUID? = switch difference.destination.position {
+                    case let .before(id): id
+                    case .end: nil
+                    }
+                    let sources = difference.sources
+                    Task {
+                        _ = try? await services.perform(
+                            TabMoveOperation.self,
+                            input: .moveBefore(ids: sources, before: target)
+                        )
                     }
                 }
                 if let edgeScroller {
@@ -58,9 +65,18 @@ struct ReorderableSessionStack<Content: View>: View {
                             content(session)
                                 .draggable(SessionDrag(id: session.id))
                                 .dropDestination(for: SessionDrag.self) { items, _ in
-                                    withAnimation {
-                                        sessionManager.moveSessions(Set(items.map(\.id)), onto: session.id)
+                                    let ids = Set(items.map(\.id))
+                                    guard let source = sessionManager.sessions.firstIndex(where: { ids.contains($0.id) }),
+                                          let target = sessionManager.sessions.firstIndex(where: { $0.id == session.id })
+                                    else { return false }
+                                    _ = (source, target)
+                                    Task {
+                                        _ = try? await services.perform(
+                                            TabMoveOperation.self,
+                                            input: .moveOnto(ids: ids, target: session.id)
+                                        )
                                     }
+                                    return true
                                 }
                         }
                     }
@@ -83,9 +99,14 @@ struct ReorderableSessionStack<Content: View>: View {
                         content(session)
                             .onDrag { SessionDrag(id: session.id).itemProvider }
                             .onDrop(of: [SessionDrag.contentType], isTargeted: nil) { providers in
-                                SessionDrag.load(from: providers) { dragged in
-                                    withAnimation {
-                                        _ = sessionManager.moveSessions(dragged, onto: session.id)
+                                SessionDrag.load(from: providers, onFailure: { error in
+                                    sessionManager.recordFailure(title: String(localized: "Couldn’t Move Session"), error: error)
+                                }) { dragged in
+                                    Task {
+                                        _ = try? await services.perform(
+                                            TabMoveOperation.self,
+                                            input: .moveOnto(ids: dragged, target: session.id)
+                                        )
                                     }
                                 }
                                 return true
@@ -124,7 +145,11 @@ nonisolated struct SessionDrag: Codable {
     }
 
     @MainActor
-    static func load(from providers: [NSItemProvider], completion: @escaping @MainActor (Set<UUID>) -> Void) {
+    static func load(
+        from providers: [NSItemProvider],
+        onFailure: @escaping @MainActor (any Error) -> Void,
+        completion: @escaping @MainActor (Set<UUID>) -> Void
+    ) {
         var pending = providers.count
         var dragged = Set<UUID>()
         let receive: @MainActor @Sendable (Result<SessionDrag, any Error>) -> Void = { result in
@@ -136,7 +161,7 @@ nonisolated struct SessionDrag: Codable {
                     completion(dragged)
                 }
             case let .failure(error):
-                AlertState.report(String(localized: "Couldn’t Move Session"), error: error, context: "Loading \(contentType.identifier) from the drag session")
+                onFailure(error)
             }
         }
         for provider in providers {

@@ -3,8 +3,12 @@ import SwiftUI
 import UIKit
 
 struct FindDock: View {
+    let sessionID: UUID
     let search: TerminalSearch
     let isFloating: Bool
+    let isInputActive: Bool
+
+    @Environment(\.appServices) private var services
 
     private static let controlSize: CGFloat = 44
     private static let floatingWidthShare: CGFloat = 0.6
@@ -51,7 +55,7 @@ struct FindDock: View {
     private var controls: some View {
         FindGlassContainer {
             HStack(spacing: 8) {
-                Button(action: search.dismiss) {
+                Button(action: performClear) {
                     Image(systemName: "xmark")
                         .font(.body.weight(.medium))
                         .frame(width: Self.controlSize, height: Self.controlSize)
@@ -60,21 +64,67 @@ struct FindDock: View {
                 }
                 .accessibilityLabel("Close")
                 HStack(spacing: 0) {
-                    FindHistoryMenu(search: search)
+                    FindHistoryMenu(onSelectQuery: performHistorySearch)
                         .frame(height: Self.controlSize)
-                    FindField(search: search, query: search.query, focusRequest: search.focusRequest)
-                        .frame(height: Self.controlSize)
+                    FindField(
+                        search: search,
+                        query: search.query,
+                        focusRequest: search.focusRequest,
+                        isInputActive: isInputActive,
+                        onNavigateNext: { performNavigate(.next) },
+                        onNavigatePrevious: { performNavigate(.previous) },
+                        onCancel: performClear
+                    )
+                    .frame(height: Self.controlSize)
                     FindStatus(search: search)
                 }
                 .padding(.trailing, 8)
                 .findGlass(in: Capsule(), interactive: false)
                 HStack(spacing: 0) {
-                    FindStepper(search: search, controlSize: Self.controlSize - 4)
+                    FindStepper(
+                        search: search,
+                        controlSize: Self.controlSize - 4,
+                        onNext: { performNavigate(.next) },
+                        onPrevious: { performNavigate(.previous) }
+                    )
                 }
                 .frame(height: Self.controlSize)
                 .padding(.horizontal, 4)
                 .findGlass(in: Capsule(), interactive: false)
             }
+        }
+    }
+
+    private func performClear() {
+        let services = services
+        let id = sessionID
+        Task {
+            _ = try? await services.perform(
+                TabFindOperation.self,
+                input: .init(target: .id(id), action: .clear)
+            )
+        }
+    }
+
+    private func performHistorySearch(_ query: String) {
+        let services = services
+        let id = sessionID
+        Task {
+            _ = try? await services.perform(
+                TabFindOperation.self,
+                input: .init(target: .id(id), action: .query(query, focusField: true))
+            )
+        }
+    }
+
+    private func performNavigate(_ action: TabFindOperation.Input.Action) {
+        let services = services
+        let id = sessionID
+        Task {
+            _ = try? await services.perform(
+                TabFindOperation.self,
+                input: .init(target: .id(id), action: action)
+            )
         }
     }
 }
@@ -109,7 +159,7 @@ private extension View {
 }
 
 private struct FindHistoryMenu: View {
-    let search: TerminalSearch
+    let onSelectQuery: (String) -> Void
     private let history = FindHistory.shared
 
     var body: some View {
@@ -122,7 +172,7 @@ private struct FindHistoryMenu: View {
                     Section("Recent Searches") {
                         ForEach(history.queries, id: \.self) { query in
                             Button {
-                                search.search(for: query)
+                                onSelectQuery(query)
                             } label: {
                                 Text(verbatim: query)
                             }
@@ -185,16 +235,14 @@ private struct FindStatus: View {
 private struct FindStepper: View {
     let search: TerminalSearch
     let controlSize: CGFloat
+    let onNext: () -> Void
+    let onPrevious: () -> Void
 
     var body: some View {
         WithPerceptionTracking {
             Group {
-                FindBarButton(symbol: "chevron.up", label: "Find Next", size: controlSize) {
-                    search.navigate(.older)
-                }
-                FindBarButton(symbol: "chevron.down", label: "Find Previous", size: controlSize) {
-                    search.navigate(.newer)
-                }
+                FindBarButton(symbol: "chevron.up", label: "Find Next", size: controlSize, action: onNext)
+                FindBarButton(symbol: "chevron.down", label: "Find Previous", size: controlSize, action: onPrevious)
             }
             .disabled(search.query.isEmpty)
         }
@@ -222,6 +270,10 @@ private struct FindField: UIViewRepresentable {
     let search: TerminalSearch
     let query: String
     let focusRequest: Int
+    let isInputActive: Bool
+    let onNavigateNext: () -> Void
+    let onNavigatePrevious: () -> Void
+    let onCancel: () -> Void
 
     func makeUIView(context: Context) -> Field {
         let field = Field(frame: .zero)
@@ -253,12 +305,13 @@ private struct FindField: UIViewRepresentable {
 
     func updateUIView(_ field: Field, context: Context) {
         context.coordinator.search = search
+        context.coordinator.onNavigateNext = onNavigateNext
+        context.coordinator.onNavigatePrevious = onNavigatePrevious
+        context.coordinator.onCancel = onCancel
         if field.markedTextRange == nil, field.text != query {
             field.text = query
         }
-        if search.takeFieldFocusRequest() {
-            field.takeFocus()
-        }
+        field.syncFocus(isActive: isInputActive, requested: search.takeFieldFocusRequest())
     }
 
     static func dismantleUIView(_: Field, coordinator: Coordinator) {
@@ -266,14 +319,30 @@ private struct FindField: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(search: search)
+        Coordinator(
+            search: search,
+            onNavigateNext: onNavigateNext,
+            onNavigatePrevious: onNavigatePrevious,
+            onCancel: onCancel
+        )
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var search: TerminalSearch
+        var onNavigateNext: () -> Void
+        var onNavigatePrevious: () -> Void
+        var onCancel: () -> Void
 
-        init(search: TerminalSearch) {
+        init(
+            search: TerminalSearch,
+            onNavigateNext: @escaping () -> Void,
+            onNavigatePrevious: @escaping () -> Void,
+            onCancel: @escaping () -> Void
+        ) {
             self.search = search
+            self.onNavigateNext = onNavigateNext
+            self.onNavigatePrevious = onNavigatePrevious
+            self.onCancel = onCancel
         }
 
         @objc func changed(_ field: UITextField) {
@@ -290,32 +359,45 @@ private struct FindField: UIViewRepresentable {
         }
 
         func textFieldShouldReturn(_: UITextField) -> Bool {
-            search.navigate(.older)
+            onNavigateNext()
             return false
         }
     }
 
     final class Field: UITextField {
         weak var owner: Coordinator?
+        private var isInputActive = false
         private var wantsFocus = false
 
-        func takeFocus() {
-            guard window != nil else {
+        override var canBecomeFirstResponder: Bool {
+            isInputActive && !isCoveredByModalPresentation && super.canBecomeFirstResponder
+        }
+
+        func syncFocus(isActive: Bool, requested: Bool) {
+            isInputActive = isActive && !isCoveredByModalPresentation
+            if !isInputActive {
+                wantsFocus = false
+            } else if requested {
                 wantsFocus = true
-                return
             }
-            wantsFocus = false
+            guard window != nil, wantsFocus || (!isInputActive && isFirstResponder) else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, window != nil, becomeFirstResponder() else { return }
+                guard let self, window != nil else { return }
+                guard isInputActive, !isCoveredByModalPresentation else {
+                    wantsFocus = false
+                    if isFirstResponder { resignFirstResponder() }
+                    return
+                }
+                guard wantsFocus else { return }
+                wantsFocus = false
+                guard becomeFirstResponder() else { return }
                 selectedTextRange = textRange(from: beginningOfDocument, to: endOfDocument)
             }
         }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window != nil, wantsFocus {
-                takeFocus()
-            }
+            syncFocus(isActive: isInputActive, requested: false)
         }
 
         override var keyCommands: [UIKeyCommand]? {
@@ -333,11 +415,11 @@ private struct FindField: UIViewRepresentable {
         }
 
         @objc private func findNewer(_: Any?) {
-            owner?.search.navigate(.newer)
+            owner?.onNavigatePrevious()
         }
 
         @objc private func cancel(_: Any?) {
-            owner?.search.dismiss()
+            owner?.onCancel()
         }
     }
 }
