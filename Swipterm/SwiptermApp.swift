@@ -200,7 +200,7 @@ private struct ContentView: View {
             #if DEBUG || SIDELOAD
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 services.jit.didBecomeActive()
-                Task { await services.devices.identifySelfDevice() }
+                services.devices.identifySelfDeviceInBackground()
                 if services.certificates.hasStoredCertificate {
                     Task { await services.certificates.refresh() }
                 }

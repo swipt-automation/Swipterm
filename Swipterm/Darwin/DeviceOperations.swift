@@ -1,5 +1,6 @@
 #if DEBUG || SIDELOAD
     import Foundation
+    import SwipDebugKit
     import SwiptermDarwin
     import SwiptermKit
 
@@ -129,7 +130,7 @@
 
         static func perform(_: EmptyInput, context: OperationContext) async throws -> Output {
             _ = try await context.requireMacOSRuntime()
-            await context.services.devices.identifySelfDevice()
+            _ = try? await context.services.devices.identifySelfDevice()
             let list = try await MainActor.run {
                 _ = try context.services.devices.requireManager()
                 return context.services.devices.devices.map(ManagedDevicePayload.init)
@@ -174,7 +175,13 @@
 
         static func perform(_: EmptyInput, context: OperationContext) async throws -> DeviceSelfStatusPayload {
             _ = try await context.requireMacOSRuntime()
-            await context.services.devices.identifySelfDevice()
+            var needsSwipDebug = false
+            do {
+                try await context.services.devices.identifySelfDevice()
+            } catch let error as SwipDebugError where error.requiresSetup {
+                needsSwipDebug = true
+            }
+            let requiresSetup = needsSwipDebug
             return try await MainActor.run {
                 let store = context.services.devices
                 _ = try store.requireManager()
@@ -183,7 +190,7 @@
                 return DeviceSelfStatusPayload(
                     supportsDirectRemoted: DeviceStore.supportsDirectRemoted,
                     supportsSwipDebug: supportsSwipDebug,
-                    needsSwipDebug: supportsSwipDebug && device == nil && store.needsSwipDebugSetup,
+                    needsSwipDebug: requiresSetup && device == nil,
                     device: device.map(ManagedDevicePayload.init)
                 )
             }
@@ -545,7 +552,7 @@
         static func perform(_ input: Input, context: OperationContext) async throws -> Output {
             _ = try await context.requireMacOSRuntime()
             if input.device == "self" {
-                await context.services.devices.identifySelfDevice()
+                try await context.services.devices.identifySelfDevice()
             }
             let target = try await MainActor.run {
                 _ = try context.services.devices.requireManager()

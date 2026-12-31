@@ -59,18 +59,16 @@
 
         private(set) var devices: [ManagedDevice] = []
         private(set) var isIdentifyingSelf = false
-        private(set) var needsSwipDebugSetup = false
         private(set) var busyDevices: Set<String> = []
         private(set) var awaitingConsentDevices: Set<String> = []
-        private(set) var managerFailure: (any Error)?
-        private(set) var selfDeviceFailure: (any Error)?
         var localNetworkDenied = false
 
         @PerceptionIgnored private let xcode: XcodeStore
         @PerceptionIgnored private var container: DarwinContainerRuntime?
         @PerceptionIgnored private var manager: DarwinDeviceManager?
         @PerceptionIgnored private var eventTask: Task<Void, Never>?
-        @PerceptionIgnored private var selfIdentification: Task<Void, Never>?
+        @PerceptionIgnored private var managerFailure: (any Error)?
+        @PerceptionIgnored private var selfIdentification: Task<Void, any Error>?
         @PerceptionIgnored private var hasReportedSelfFailure = false
 
         init(xcode: XcodeStore) {
@@ -90,14 +88,6 @@
 
         var externalDevices: [ManagedDevice] {
             devices.filter { !$0.isSelf }
-        }
-
-        func clearManagerFailure() {
-            managerFailure = nil
-        }
-
-        func clearSelfDeviceFailure() {
-            selfDeviceFailure = nil
         }
 
         private static var storageDirectory: URL {
@@ -156,11 +146,11 @@
                 manager.start()
                 devices = manager.devices
                 Self.logger.info("DarwinDeviceManager started (initial devices: \(self.devices.count))")
-                Task { await identifySelfDevice() }
+                identifySelfDeviceInBackground()
             } catch {
-                Self.logger.error("failed to start DarwinDeviceManager: \(error.diagnosticMessage, privacy: .public)")
                 runtimeDidStop()
                 managerFailure = error
+                AlertState.report(String(localized: "Couldn’t Start Device Manager"), error: error)
             }
         }
 
@@ -174,20 +164,30 @@
             container = nil
             devices = []
             isIdentifyingSelf = false
-            needsSwipDebugSetup = false
             busyDevices = []
             awaitingConsentDevices = []
             managerFailure = nil
-            selfDeviceFailure = nil
             localNetworkDenied = false
         }
 
-        func identifySelfDevice(swipDebugAuthorized: Bool = false) async {
+        func identifySelfDeviceInBackground() {
+            Task {
+                do {
+                    try await identifySelfDevice()
+                } catch {
+                    Self.logger.notice("self-device identification failed: \(error.diagnosticMessage, privacy: .public)")
+                }
+            }
+        }
+
+        func identifySelfDevice(swipDebugAuthorized: Bool = false) async throws {
             guard let manager, selfDevice == nil, Self.supportsSelfDeviceViaSwipDebug else { return }
             while let selfIdentification {
-                await selfIdentification.value
-                guard swipDebugAuthorized, self.manager === manager, selfDevice == nil, needsSwipDebugSetup else { return }
+                guard swipDebugAuthorized else { return try await selfIdentification.value }
+                _ = await selfIdentification.result
+                guard self.manager === manager, selfDevice == nil else { return }
             }
+            isIdentifyingSelf = true
             let task = Task {
                 defer {
                     if self.manager === manager {
@@ -199,30 +199,20 @@
                     if !swipDebugAuthorized {
                         try await SwipDebug.checkAuthorization()
                     }
-                    guard !Task.isCancelled, selfDevice == nil else { return }
-                    needsSwipDebugSetup = false
-                    isIdentifyingSelf = true
+                    try Task.checkCancellation()
                     installSelfDeviceDialer(on: manager)
                     try await manager.identifySelfDevice()
-                    guard !Task.isCancelled else { return }
+                    try Task.checkCancellation()
                     devices = manager.devices
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    switch error {
-                    case is CancellationError, SwipDebugError.canceled:
-                        break
-                    case let error as SwipDebugError where error.requiresSetup:
-                        needsSwipDebugSetup = true
-                    case SwipDebugError.localNetworkDenied:
-                        localNetworkDenied = true
-                    default:
-                        Self.logger.error("self-device identification failed: \(error.diagnosticMessage, privacy: .public)")
-                        selfDeviceFailure = error
-                    }
+                } catch SwipDebugError.canceled {
+                    throw CancellationError()
+                } catch SwipDebugError.localNetworkDenied {
+                    try Task.checkCancellation()
+                    localNetworkDenied = true
                 }
             }
             selfIdentification = task
-            await task.value
+            try await task.value
         }
 
         private func installSelfDeviceDialer(on manager: DarwinDeviceManager) {
@@ -242,7 +232,6 @@
         private func selfDeviceDidOpen(on manager: DarwinDeviceManager?) {
             guard let manager, self.manager === manager else { return }
             hasReportedSelfFailure = false
-            selfDeviceFailure = nil
         }
 
         private func selfDeviceDidFail(_ error: any Error, on manager: DarwinDeviceManager?) {
@@ -254,8 +243,7 @@
                 localNetworkDenied = true
                 return
             }
-            Self.logger.error("self-device dialer failed: \(error.diagnosticMessage, privacy: .public)")
-            selfDeviceFailure = error
+            AlertState.report(String(localized: "Unable to Connect"), error: error)
         }
 
         func resolve(_ selector: String, allowSelfKeyword: Bool = false) throws -> ManagedDevice {

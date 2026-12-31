@@ -263,7 +263,7 @@
                 let purpose = input.purpose ?? JITController.purpose
                 try await SwipDebug.requestAuthorization(purpose: purpose)
                 await context.services.jit.swipDebugAuthorizationChanged(true)
-                await context.services.devices.identifySelfDevice(swipDebugAuthorized: true)
+                await context.services.devices.identifySelfDeviceInBackground()
                 return try await querySwipDebugStatus()
             #endif
         }

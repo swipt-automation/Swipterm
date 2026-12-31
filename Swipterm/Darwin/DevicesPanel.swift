@@ -90,9 +90,8 @@
                                     Section("This Device") {
                                         SelfDeviceRow(
                                             device: selfDevice,
-                                            isIdentifying: store.isIdentifyingSelf,
-                                            needsSwipDebugSetup: selfDevice == nil && store.needsSwipDebugSetup,
-                                            path: $path
+                                            isConnecting: store.isIdentifyingSelf,
+                                            onConnect: { connectSelf() }
                                         )
                                     }
                                 }
@@ -141,7 +140,7 @@
                                         path.removeLast()
                                     }
                                     services.jit.swipDebugAuthorizationChanged(true)
-                                    Task { await store.identifySelfDevice(swipDebugAuthorized: true) }
+                                    connectSelf(swipDebugAuthorized: true)
                                 },
                                 onBlocked: { _ in
                                     services.jit.swipDebugAuthorizationChanged(false)
@@ -208,25 +207,11 @@
                     }
                 }
                 .alert($alert)
-                .task {
-                    await store.identifySelfDevice()
-                }
+                .onAppear(perform: store.identifySelfDeviceInBackground)
                 .onChangeCompat(of: store.localNetworkDenied, initial: true) { denied in
                     if denied, !isBeaconing {
                         store.localNetworkDenied = false
                         alert = .noLocalNetworkAccess
-                    }
-                }
-                .onChangeCompat(of: store.managerFailure != nil, initial: true) { hasFailure in
-                    if hasFailure, let failure = store.managerFailure {
-                        store.clearManagerFailure()
-                        alert = AlertState(String(localized: "Couldn’t Start Device Manager"), errorMessage: failure.diagnosticMessage)
-                    }
-                }
-                .onChangeCompat(of: store.selfDeviceFailure != nil, initial: true) { hasFailure in
-                    if hasFailure, let failure = store.selfDeviceFailure {
-                        store.clearSelfDeviceFailure()
-                        alert = selfDeviceAlert(failure)
                     }
                 }
                 .onDisappear {
@@ -283,20 +268,19 @@
             }
         }
 
-        private func selfDeviceAlert(_ failure: any Error) -> AlertState {
-            var actions: [AlertState.Action] = []
-            if store.selfDevice == nil {
-                actions.append(.init(label: String(localized: "Retry"), role: nil) {
-                    Task { await store.identifySelfDevice() }
-                })
-            } else if let error = failure as? SwipDebugError, error.requiresSetup {
-                actions.append(.init(label: String(localized: "Set Up"), role: nil) {
+        private func connectSelf(swipDebugAuthorized: Bool = false) {
+            Task {
+                do {
+                    try await store.identifySelfDevice(swipDebugAuthorized: swipDebugAuthorized)
+                } catch is CancellationError {
+                } catch let error as SwipDebugError where error.requiresSetup {
                     if path.last != .swipDebugSetup {
                         path.append(.swipDebugSetup)
                     }
-                })
+                } catch {
+                    alert = AlertState(String(localized: "Unable to Connect"), errorMessage: error.diagnosticMessage)
+                }
             }
-            return AlertState(String(localized: "Unable to Connect"), errorMessage: failure.diagnosticMessage, actions: actions)
         }
 
         private func pair(_ device: ManagedDevice) {
@@ -370,38 +354,28 @@
 
     private struct SelfDeviceRow: View {
         let device: ManagedDevice?
-        let isIdentifying: Bool
-        let needsSwipDebugSetup: Bool
-        @Binding var path: [DeviceRoute]
+        let isConnecting: Bool
+        let onConnect: () -> Void
 
         var body: some View {
-            if needsSwipDebugSetup {
-                NavigationLinkCompat(value: DeviceRoute.swipDebugSetup, path: $path) {
-                    row
-                }
-            } else {
-                row
-            }
-        }
-
-        private var row: some View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: device?.name ?? UIDevice.current.name)
                         .lineLimit(1)
-                    Group {
-                        if needsSwipDebugSetup {
-                            Text("SwipDebug Required")
-                        } else if let detail = device?.subtitle {
-                            Text(verbatim: detail)
-                        }
+                    if let detail = device?.subtitle {
+                        Text(verbatim: detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                if device == nil, isIdentifying, !needsSwipDebugSetup {
+                if isConnecting {
                     ProgressView()
+                } else if device == nil, DeviceStore.supportsSelfDeviceViaSwipDebug {
+                    Button("Connect", action: onConnect)
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
                 }
             }
         }
