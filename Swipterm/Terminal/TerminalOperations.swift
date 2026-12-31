@@ -1355,9 +1355,9 @@ nonisolated struct TabShortcutMoveOperation: AppOperation {
         ]
     )
 
-    enum Input: Sendable {
-        case toPosition(selector: TerminalShortcutSelector, zeroBasedIndex: Int)
-        case offsets(source: IndexSet, destination: Int)
+    struct Input: Sendable {
+        let selector: TerminalShortcutSelector
+        let zeroBasedIndex: Int
     }
 
     static func parseInput(_ parsed: ParsedCommand, context _: OperationParseContext) async throws -> Input {
@@ -1373,21 +1373,16 @@ nonisolated struct TabShortcutMoveOperation: AppOperation {
         guard let oneBased = Int(rawPosition), oneBased > 0 else {
             throw OperationError(.invalidArgument, "invalid position: \(rawPosition)")
         }
-        return .toPosition(selector: selector, zeroBasedIndex: oneBased - 1)
+        return Input(selector: selector, zeroBasedIndex: oneBased - 1)
     }
 
     static func perform(_ input: Input, context: OperationContext) async throws -> TabShortcutListOperation.Output {
         let manager = try await requireSessionManager(context.services)
         let shortcuts = try await MainActor.run { () throws -> [TerminalShortcut] in
-            switch input {
-            case let .toPosition(selector, zeroBasedIndex):
-                guard (0 ..< manager.shortcuts.count).contains(zeroBasedIndex) else {
-                    throw TerminalSessionError.invalidShortcutIndex(zeroBasedIndex + 1)
-                }
-                try manager.moveShortcut(selector, to: zeroBasedIndex)
-            case let .offsets(source, destination):
-                manager.moveShortcuts(fromOffsets: source, toOffset: destination)
+            guard (0 ..< manager.shortcuts.count).contains(input.zeroBasedIndex) else {
+                throw TerminalSessionError.invalidShortcutIndex(input.zeroBasedIndex + 1)
             }
+            try manager.moveShortcut(input.selector, to: input.zeroBasedIndex)
             return manager.shortcuts
         }
         return TabShortcutListOperation.Output(shortcuts: shortcuts, suggested: nil)

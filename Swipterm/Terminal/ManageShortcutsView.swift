@@ -7,7 +7,6 @@ struct ManageShortcutsView: View {
     @Environment(\.appServices) private var services
     @State private var suggestions: [TerminalShortcut]?
     @State private var editing: TerminalShortcut?
-    @State private var editMode: EditMode = .inactive
     @State private var alert: AlertState?
 
     var body: some View {
@@ -28,18 +27,6 @@ struct ManageShortcutsView: View {
                                     _ = try await services.perform(
                                         TabShortcutDeleteOperation.self,
                                         input: .offsets(offsets)
-                                    )
-                                } catch {
-                                    alert = AlertState(String(localized: "Shortcuts"), errorMessage: error.diagnosticMessage)
-                                }
-                            }
-                        }
-                        .onMove { source, destination in
-                            Task {
-                                do {
-                                    _ = try await services.perform(
-                                        TabShortcutMoveOperation.self,
-                                        input: .offsets(source: source, destination: destination)
                                     )
                                 } catch {
                                     alert = AlertState(String(localized: "Shortcuts"), errorMessage: error.diagnosticMessage)
@@ -70,16 +57,6 @@ struct ManageShortcutsView: View {
                     } label: {
                         Label("New Shortcut", systemImage: "plus")
                     }
-                    .disabled(editMode.isEditing)
-                }
-            }
-            .toolbarItemCompat(isPresent: !shortcuts.isEmpty, placement: .navigationBarLeading) {
-                EditButton()
-            }
-            .environment(\.editMode, $editMode)
-            .onChangeCompat(of: shortcuts.isEmpty) { isEmpty in
-                if isEmpty {
-                    editMode = .inactive
                 }
             }
             .sheet(item: $editing) { shortcut in
@@ -141,9 +118,7 @@ struct ManageShortcutsView: View {
             .filter { !$0.isEmpty }
             .joined(separator: "; ")
         return Button {
-            if !editMode.isEditing {
-                editing = shortcut
-            }
+            editing = shortcut
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: shortcut.symbolName)

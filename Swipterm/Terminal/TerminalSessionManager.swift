@@ -709,12 +709,6 @@ final class TerminalSessionManager {
         }
     }
 
-    func moveShortcuts(fromOffsets source: IndexSet, toOffset destination: Int) {
-        Trace.spanSync("terminal.shortcut.move_offsets", layer: "session_manager") {
-            services.settings.shortcuts.move(fromOffsets: source, toOffset: destination)
-        }
-    }
-
     func moveShortcut(_ selector: TerminalShortcutSelector, to index: Int) throws {
         try Trace.spanSync("terminal.shortcut.move_index", layer: "session_manager", inputs: [
             TraceAttribute("index", .int(Int64(index))),
