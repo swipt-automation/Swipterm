@@ -104,7 +104,6 @@ private struct ContentView: View {
         #endif
         let containers = services.containers
         return services.system.state == .shuttingDown
-            || services.tasks.hasRunningTasks
             || containers.creations.contains { $0.state == .running }
             || !containers.exportProgress.isEmpty
             || !containers.conversionProgress.isEmpty

@@ -474,10 +474,6 @@ final class OperationTaskRegistry {
         tasks.filter { $0.state == .running }
     }
 
-    var hasRunningTasks: Bool {
-        tasks.contains { $0.state == .running }
-    }
-
     @discardableResult
     func launch<Value: Sendable>(
         id: String = UUID().uuidString.lowercased(),
