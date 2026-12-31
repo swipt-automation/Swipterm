@@ -49,7 +49,7 @@ func githubRepository() string {
 	return defaultRepository
 }
 
-func verifyNightly() {
+func verifyNightly() metadata {
 	content, err := os.ReadFile(metadataPath)
 	if err != nil {
 		log.Fatal(err)
@@ -61,16 +61,17 @@ func verifyNightly() {
 	if !sameApp(released.Commit, "nightly") || released.Build.String() != readInfoPlist()["CFBundleVersion"].(string) {
 		log.Fatal("nightly was updated during the release, run it again")
 	}
+	return released
 }
 
-func writeMetadata() {
+func writeMetadata(commit string) {
 	info := readInfoPlist()
 	packages := make([]debMetadata, 0, len(debTargets))
 	for _, target := range debTargets {
 		packages = append(packages, inspectDeb(filepath.Join("build", target.assetName)))
 	}
 	content, err := json.Marshal(metadata{
-		Commit:   os.Getenv("BUILD_COMMIT"),
+		Commit:   commit,
 		Version:  info["CFBundleShortVersionString"].(string),
 		Build:    json.Number(info["CFBundleVersion"].(string)),
 		Packages: packages,

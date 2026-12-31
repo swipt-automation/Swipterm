@@ -92,11 +92,11 @@ archive_nightly: archive_ios_ipa
 endif
 
 build_nightly:
-	bash .github/nightly.sh build
+	go run ./internal/cmd/ci build_nightly
 
 nightly: build_nightly
 nightly upload:
-	bash .github/nightly.sh upload
+	go run ./internal/cmd/ci upload_nightly
 
 swipterm:
 	mkdir -p build

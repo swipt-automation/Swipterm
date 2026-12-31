@@ -24,27 +24,6 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Create draft release
-        run: |-
-          source .github/github.sh
-          retry gh release download nightly -D build --clobber \
-            -p Swipterm.ipa -p Swipterm.tipa -p Swipterm-iphoneos-arm64.deb -p Swipterm-iphoneos-arm64e.deb \
-            -p Swipterm-iOS.dSYMs.zip -p metadata.json
-          go run ./internal/cmd/ci verify_nightly
-          TAG=v$(jq -r .version build/metadata.json)
-          DRAFT=$(retry drafts "$TAG")
-          if git show-ref --verify --quiet "refs/tags/$TAG" || [ -n "$DRAFT" ]; then
-            echo "A tag or release draft for $TAG already exists" >&2
-            exit 1
-          fi
-          if PREVIOUS=$(retry gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); then
-            NOTES=$(git log --format='* %s' "$PREVIOUS..nightly")
-          else
-            NOTES=$(git log --format='* %s' nightly)
-          fi
-          git checkout --detach 'nightly^{commit}'
-          go run ./internal/cmd/ci restamp_debs
-          go run ./internal/cmd/ci metadata
-          retry gh release create "$TAG" --draft --target "$(git rev-parse HEAD)" --notes "$NOTES" \
-            build/Swipterm.ipa build/Swipterm.tipa build/Swipterm-iphoneos-arm64.deb build/Swipterm-iphoneos-arm64e.deb build/Swipterm-iOS.dSYMs.zip build/metadata.json
+        run: go run ./internal/cmd/ci draft_release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}

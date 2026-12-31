@@ -1,202 +1,194 @@
 package main
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
-	"log"
-	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/swipt-automation/Swipterm/internal/github"
 )
 
 var (
 	stableTag        = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	marketingVersion = regexp.MustCompile(`MARKETING_VERSION = ([^;]+)`)
-	nextPage         = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
-	serverGitError   = regexp.MustCompile(`returned error: 5[0-9]{2}|Internal Server Error`)
 )
 
-var transientStatusCodes = []int{
-	http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
-	http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout,
-}
-
 var appPaths = []string{
-	".", ":!.github/workflows", ":!.github/*.sh", ":!*.md", ":!assets/readme", ":!LICENSE", ":!.gitignore", ":!internal/cmd/ci/appstore.go", ":!internal/cmd/ci/version.go",
+	".", ":!.github/workflows", ":!.github/*.sh", ":!*.md", ":!assets/readme", ":!LICENSE", ":!.gitignore", ":!internal/github",
+	":!internal/cmd/ci/appstore.go", ":!internal/cmd/ci/draft.go", ":!internal/cmd/ci/nightly.go", ":!internal/cmd/ci/version.go",
 }
 
-type release struct {
-	TagName    string `json:"tag_name"`
-	Draft      bool   `json:"draft"`
-	Prerelease bool   `json:"prerelease"`
+type nightlyVersion struct {
+	appChanged  bool
+	version     string
+	buildNumber int
+	previousTag string
 }
 
-func calculateVersion() {
-	repository := os.Getenv("GITHUB_REPOSITORY")
+func calculateVersion(ctx context.Context) (*nightlyVersion, error) {
 	project, err := os.ReadFile("Swipterm.xcodeproj/project.pbxproj")
 	if err != nil {
-		log.Fatal(err)
+		return nil, err
 	}
-	version := string(marketingVersion.FindSubmatch(project)[1])
-	var stable []int
-	hasNightly := false
-	if repository != "" {
-		for _, release := range listReleases(repository) {
-			if release.TagName == "nightly" && !release.Draft {
-				hasNightly = true
-			}
-			if release.Draft || release.Prerelease || !stableTag.MatchString(release.TagName) {
-				continue
-			}
-			if current := parseVersion(release.TagName[1:]); slices.Compare(current, stable) > 0 {
-				stable = current
-			}
+	next, err := parseVersion(string(marketingVersion.FindSubmatch(project)[1]))
+	if err != nil {
+		return nil, err
+	}
+	previousTag, err := github.Git(ctx, "tag", "-l", "--format=%(objectname)", "nightly")
+	if err != nil {
+		return nil, err
+	}
+	repository, err := github.OpenOrigin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	releases, err := repository.Releases(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var nightly *github.Release
+	for _, release := range releases {
+		if release.Draft {
+			continue
 		}
-	}
-	parsedVersion := parseVersion(version)
-	version = fmt.Sprintf("%d.%d.%d", parsedVersion[0], parsedVersion[1], parsedVersion[2])
-	if stable != nil {
-		stable[2]++
-		if slices.Compare(stable, parsedVersion) > 0 {
-			version = fmt.Sprintf("%d.%d.%d", stable[0], stable[1], stable[2])
+		if release.TagName == "nightly" {
+			nightly = release
 		}
-	}
-	buildNumber := 0
-	appChanged := true
-	released := nightlyMetadata(githubRepository())
-	if hasNightly || released.Build != "" {
-		buildNumber, err = strconv.Atoi(released.Build.String())
+		if release.Prerelease || !stableTag.MatchString(release.TagName) {
+			continue
+		}
+		stable, err := parseVersion(release.TagName[1:])
 		if err != nil {
-			log.Fatal("parse nightly metadata.json build number: ", err)
+			return nil, err
 		}
-		if released.Version == version &&
-			released.Commit != "" && fetchNightly(released.Commit) && sameApp(released.Commit, "HEAD") {
-			appChanged = false
+		stable[2]++
+		if slices.Compare(stable, next) > 0 {
+			next = stable
 		}
 	}
-	fmt.Printf("app_changed=%t\nversion=%s\nbuild_number=%d\n", appChanged, version, buildNumber+1)
+	result := &nightlyVersion{
+		appChanged:  true,
+		version:     fmt.Sprintf("%d.%d.%d", next[0], next[1], next[2]),
+		buildNumber: 1,
+		previousTag: previousTag,
+	}
+	if nightly == nil {
+		return result, nil
+	}
+	released, err := nightlyMetadata(ctx, repository, nightly)
+	if err != nil {
+		return nil, err
+	}
+	buildNumber, err := strconv.Atoi(released.Build.String())
+	if err != nil {
+		return nil, fmt.Errorf("parse nightly metadata.json build number: %w", err)
+	}
+	result.buildNumber = buildNumber + 1
+	if released.Version == result.version && released.Commit != "" {
+		fetched, err := fetchCommit(ctx, released.Commit)
+		if err != nil {
+			return nil, err
+		}
+		result.appChanged = !fetched || !sameApp(released.Commit, "HEAD")
+	}
+	return result, nil
 }
 
-func parseVersion(version string) []int {
+func printVersion(ctx context.Context) error {
+	next, err := calculateVersion(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("previous_tag=%s\napp_changed=%t\nversion=%s\nbuild_number=%d\n", next.previousTag, next.appChanged, next.version, next.buildNumber)
+	return nil
+}
+
+func parseVersion(version string) ([]int, error) {
 	var parts []int
-	for _, part := range strings.Split(version, ".") {
+	for part := range strings.SplitSeq(version, ".") {
 		number, err := strconv.Atoi(part)
 		if err != nil {
-			log.Fatalf("invalid version %q: %v", version, err)
+			return nil, fmt.Errorf("invalid version %q: %w", version, err)
 		}
 		parts = append(parts, number)
 	}
 	for len(parts) < 3 {
 		parts = append(parts, 0)
 	}
-	return parts
+	return parts, nil
 }
 
-func listReleases(repository string) []release {
-	var releases []release
-	url := "https://api.github.com/repos/" + repository + "/releases?per_page=100"
-	for url != "" {
-		request, err := http.NewRequest(http.MethodGet, url, nil)
-		if err != nil {
-			log.Fatal(err)
-		}
-		request.Header.Set("Accept", "application/vnd.github+json")
-		if token := os.Getenv("GH_TOKEN"); token != "" {
-			request.Header.Set("Authorization", "Bearer "+token)
-		}
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			log.Fatal(err)
-		}
-		if response.StatusCode >= http.StatusInternalServerError {
-			response.Body.Close()
-			log.Print("GET ", url, ": ", response.Status)
-			time.Sleep(10 * time.Second)
-			continue
-		}
-		if response.StatusCode != http.StatusOK {
-			log.Fatal("GET ", url, ": ", response.Status)
-		}
-		var page []release
-		err = json.NewDecoder(response.Body).Decode(&page)
-		response.Body.Close()
-		if err != nil {
-			log.Fatalf("decode GitHub releases from %s: %v", url, err)
-		}
-		releases = append(releases, page...)
-		url = ""
-		if match := nextPage.FindStringSubmatch(response.Header.Get("Link")); match != nil {
-			url = match[1]
-		}
+func nightlyMetadata(ctx context.Context, repository *github.Repository, nightly *github.Release) (*metadata, error) {
+	directory, err := os.MkdirTemp("", "swipterm-nightly-*")
+	if err != nil {
+		return nil, err
 	}
-	return releases
+	defer os.RemoveAll(directory)
+	name := filepath.Base(metadataPath)
+	err = repository.Download(ctx, nightly, directory, name)
+	if err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(filepath.Join(directory, name))
+	if err != nil {
+		return nil, err
+	}
+	var released metadata
+	err = json.Unmarshal(content, &released)
+	if err != nil {
+		return nil, fmt.Errorf("decode nightly %s: %w", name, err)
+	}
+	return &released, nil
+}
+
+func fetchCommit(ctx context.Context, commit string) (bool, error) {
+	if exec.CommandContext(ctx, "git", "cat-file", "-e", commit+"^{commit}").Run() == nil {
+		return true, nil
+	}
+	_, err := github.Git(ctx, "fetch", "origin", commit)
+	if err != nil && strings.Contains(err.Error(), "not our ref") {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func sameApp(from, to string) bool {
 	return exec.Command("git", append([]string{"diff", "--quiet", from, to, "--"}, appPaths...)...).Run() == nil
 }
 
-func fetchNightly(commit string) bool {
-	if exec.Command("git", "cat-file", "-e", commit+"^{commit}").Run() == nil {
-		return true
+func changelog(ctx context.Context, since, commit string) (string, error) {
+	revisions := commit
+	if since != "" {
+		revisions = since + ".." + commit
 	}
-	for {
-		var stderr bytes.Buffer
-		command := exec.Command("git", "fetch", "--depth=1", "origin", commit)
-		command.Stdout = os.Stderr
-		command.Stderr = io.MultiWriter(os.Stderr, &stderr)
-		err := command.Run()
-		if err == nil {
-			return true
-		}
-		if bytes.Contains(stderr.Bytes(), []byte("not our ref")) {
-			return false
-		}
-		if !serverGitError.Match(stderr.Bytes()) {
-			log.Fatalf("git fetch --depth=1 origin %s: %v", commit, err)
-		}
-		time.Sleep(10 * time.Second)
+	output, err := github.Git(ctx, "log", "--format=* %s", revisions)
+	if err != nil {
+		return "", err
 	}
+	changes := slices.DeleteFunc(strings.Split(output, "\n"), func(change string) bool { return strings.HasPrefix(change, "* Update ") })
+	return strings.Join(changes, "\n"), nil
 }
 
-func nightlyMetadata(repository string) metadata {
-	url := "https://github.com/" + repository + "/releases/download/nightly/metadata.json"
-	for attempt := range 4 {
-		if attempt > 0 {
-			time.Sleep(time.Second << (attempt - 1))
-		}
-		response, err := http.Get(url)
-		if err != nil {
-			log.Print(err)
-			continue
-		}
-		switch {
-		case response.StatusCode == http.StatusOK:
-			var released metadata
-			err = json.NewDecoder(response.Body).Decode(&released)
-			response.Body.Close()
-			if err != nil {
-				log.Fatalf("decode nightly metadata from %s: %v", url, err)
-			}
-			return released
-		case response.StatusCode == http.StatusNotFound:
-			response.Body.Close()
-			return metadata{}
-		case slices.Contains(transientStatusCodes, response.StatusCode):
-			response.Body.Close()
-			log.Print("GET ", url, ": ", response.Status)
-		default:
-			response.Body.Close()
-			log.Fatal("GET ", url, ": ", response.Status)
-		}
+func requireCleanSource(ctx context.Context, source string) error {
+	head, err := github.Git(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		return err
 	}
-	log.Fatal("GET ", url, ": retries exhausted")
-	return metadata{}
+	untracked, err := github.Git(ctx, "ls-files", "--others", "--exclude-standard", "--",
+		"Swipterm", "Swipterm.xcodeproj", "USBHelper", "CommandLineTool", "DarwinWorker", "XcodeAccounts", "internal")
+	if err != nil {
+		return err
+	}
+	if head != source || untracked != "" || exec.CommandContext(ctx, "git", "diff", "--quiet", "HEAD").Run() != nil {
+		return errors.New("commit changes before building a nightly release")
+	}
+	return nil
 }

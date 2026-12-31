@@ -30,9 +30,9 @@ jobs:
           go-version-file: go.mod
       - name: Set outputs
         id: outputs
-        run: bash .github/nightly.sh version >> "$GITHUB_OUTPUT"
+        run: go run ./internal/cmd/ci version >> "$GITHUB_OUTPUT"
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
   build_ios_ipa:
     name: Build iOS (IPA)
     if: needs.calculate_version.outputs.app_changed == 'true'
@@ -102,12 +102,16 @@ jobs:
         with:
           name: Swipterm-iOS-IPA
           path: build/nightly
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: Publish
-        run: bash .github/nightly.sh publish
+        run: go run ./internal/cmd/ci publish_nightly
         env:
           APP_CHANGED: ${{ needs.calculate_version.outputs.app_changed }}
           PREVIOUS_TAG: ${{ needs.calculate_version.outputs.previous_tag }}
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
   update_packages:
     name: Update packages
     if: github.ref == 'refs/heads/main' && !cancelled() && !failure() && needs.publish_nightly.result == 'success' && needs.calculate_version.outputs.app_changed == 'true'
