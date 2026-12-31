@@ -66,6 +66,7 @@ final class USBMonitor {
             } catch {
                 helper = nil
                 helperFailure = error
+                AlertState.report(String(localized: "Couldn’t Start USB Helper"), error: error)
             }
         #endif
         self.exported = exported
@@ -78,6 +79,7 @@ final class USBMonitor {
                     guard let self else { return }
                     self.isExportEnabled = false
                     self.helperFailure = error
+                    AlertState.report(String(localized: "USB Helper Stopped"), error: error)
                 }
                 host.setLocalSocket(USBHelper.socketPath)
                 isExportEnabled = shouldExport
@@ -87,6 +89,7 @@ final class USBMonitor {
                 } catch {
                     isExportEnabled = false
                     exportFailure = error
+                    AlertState.report(String(localized: "Couldn’t Start USB/IP Server"), error: error)
                 }
             }
         #endif

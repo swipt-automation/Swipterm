@@ -98,15 +98,12 @@ struct USBPanel: View {
             }
             .onChangeCompat(of: monitor.hasNewDevices && monitor.deviceLoadFailure == nil && alert == nil && path.isEmpty, initial: true) { hasNewDevices in
                 guard hasNewDevices else { return }
-                Task {
-                    if let result = try? await services.perform(USBMarkSeenOperation.self),
-                       !result.failures.isEmpty
-                    {
-                        alert = AlertState(
-                            String(localized: "Couldn’t Attach Device"),
-                            errorMessage: result.failures.joined(separator: "\n")
-                        )
-                    }
+                let failures = monitor.markDevicesSeen()
+                if !failures.isEmpty {
+                    alert = AlertState(
+                        String(localized: "Couldn’t Attach Device"),
+                        errorMessage: failures.joined(separator: "\n")
+                    )
                 }
             }
         }
@@ -498,12 +495,7 @@ private struct USBAddServerView: View {
                 .navigationTitle("USB/IP Server")
                 .navigationBarTitleDisplayMode(.inline)
                 .alert($alert)
-                .onAppear {
-                    localHostName.start()
-                    if let failure = monitor.helperFailure ?? monitor.exportFailure {
-                        alert = AlertState(String(localized: "Couldn’t Start USB/IP Server"), errorMessage: failure.diagnosticMessage)
-                    }
-                }
+                .onAppear { localHostName.start() }
                 .onDisappear { localHostName.stop() }
             }
         }

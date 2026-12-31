@@ -1,6 +1,5 @@
 import Foundation
 import GRDB
-import os
 import Perception
 import SwiptermKit
 
@@ -306,8 +305,6 @@ nonisolated struct Container: Identifiable, Equatable, Sendable {
 
 @Perceptible
 final class ContainerStore {
-    private nonisolated static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "container-store")
-
     private struct Attachment {
         let disk: LinuxDisk
         var mountPath: String?
@@ -555,7 +552,7 @@ final class ContainerStore {
             try preferences.update(remaining.isEmpty ? nil : remaining, for: Self.legacyGuestMetadataKey)
         } catch {
             Trace.recordError(error)
-            Self.logger.error("didRemoveLegacyGuestMetadata(\(id, privacy: .public)): \(error.diagnosticMessage, privacy: .public)")
+            AppDatabase.report(error)
         }
     }
 
@@ -613,7 +610,7 @@ final class ContainerStore {
                         try FileManager.default.moveItem(at: trash, to: root)
                     } catch let restoreError {
                         Trace.recordError(restoreError)
-                        Self.logger.error("restore trashed container \(container.id, privacy: .public): \(restoreError.diagnosticMessage, privacy: .public)")
+                        AppDatabase.report(restoreError)
                     }
                 }
                 throw error
@@ -907,7 +904,7 @@ final class ContainerStore {
                     }
                 }
             } catch {
-                Self.logger.error("emptyTrash: \(error.diagnosticMessage, privacy: .public)")
+                AppDatabase.report(error)
             }
         }
     }
@@ -1109,7 +1106,10 @@ final class ContainerStore {
             } else if name.hasPrefix(convertPrefix) {
                 try moveToTrash(url)
             } else if !ids.contains(name), UUID(uuidString: name) != nil {
-                logger.error("Missing container record for \(name, privacy: .public) at \(url.path, privacy: .public)")
+                AppDatabase.report(CocoaError(.coderValueNotFound, userInfo: [
+                    NSFilePathErrorKey: url.path,
+                    NSDebugDescriptionErrorKey: "Missing container record for \(name)",
+                ]))
             }
         }
     }

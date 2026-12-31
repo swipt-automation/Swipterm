@@ -140,12 +140,6 @@ nonisolated enum TerminalSessionError: OperationFailure, Equatable {
 
 @Perceptible
 final class TerminalSessionManager {
-    nonisolated struct FailureNotice: Equatable, Identifiable, Sendable {
-        let id = UUID()
-        let title: String
-        let message: String
-    }
-
     private(set) var sessions: [TerminalSession] = [] {
         didSet { recomputeActiveSession() }
     }
@@ -156,7 +150,6 @@ final class TerminalSessionManager {
 
     private(set) var activeSession: TerminalSession?
     var pendingPasteConfirmation: TerminalClipboardConfirmationRequest?
-    var pendingFailure: FailureNotice?
     var isNotificationAccessDenied = false
     var configurationIssue: String?
     #if DEBUG || SIDELOAD
@@ -174,10 +167,6 @@ final class TerminalSessionManager {
         Task { [weak self] in
             self?.startObservingSystemLifecycle()
         }
-    }
-
-    func recordFailure(title: String, error: any Error) {
-        pendingFailure = FailureNotice(title: title, message: error.diagnosticMessage)
     }
 
     private var shouldMaintainInitialSession: Bool {

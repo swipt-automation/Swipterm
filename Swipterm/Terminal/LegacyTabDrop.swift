@@ -32,7 +32,7 @@ struct LegacyTabDrop: DropDelegate {
         let targetID = order[target]
         let services = sessionManager.services
         SessionDrag.load(from: providers, onFailure: { error in
-            sessionManager.recordFailure(title: String(localized: "Couldn’t Move Session"), error: error)
+            AlertState.report(String(localized: "Couldn’t Move Session"), error: error)
         }) { dragged in
             Task {
                 _ = try? await services.perform(

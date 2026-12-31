@@ -2555,7 +2555,7 @@ nonisolated struct ContainerCreationCancelOperation: AppOperation {
             context.target("container_creation", id: creation.id, name: creation.name)
             let targetID = creation.id
             let targetName = creation.name
-            try creation.cancelThrowing()
+            creation.cancel()
             return Output(id: targetID, name: targetName)
         }
     }

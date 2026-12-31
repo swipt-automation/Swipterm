@@ -1,6 +1,5 @@
 #if DEBUG || SIDELOAD
     import Foundation
-    import os
     import Perception
     import SwiptermDarwin
     import UIKit
@@ -22,10 +21,6 @@
     final class DeveloperCertificateStore {
         static let shared = DeveloperCertificateStore()
 
-        private nonisolated static let logger = Logger(
-            subsystem: Bundle.main.bundleIdentifier ?? "io.nekohasekai.swipterm",
-            category: "certificate"
-        )
         private static let preferenceKey = "developerCertificate"
         private static let callbackScheme = "swipterm"
         private static let callbackHost = "certificate"
@@ -97,8 +92,10 @@
             } catch {
                 certificate = nil
                 hasStoredCertificate = true
+                if loadError == nil {
+                    AlertState.report(String(localized: "Couldn’t Read Developer Certificate"), error: error)
+                }
                 loadError = error
-                Self.logger.error("read developer certificate preference: \(error.diagnosticMessage, privacy: .public)")
                 return
             }
             hasStoredCertificate = archive != nil

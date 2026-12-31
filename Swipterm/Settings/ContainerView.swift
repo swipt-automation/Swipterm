@@ -41,7 +41,7 @@ struct ContainerView: View {
                         switch dataSize {
                         case nil:
                             ProgressView()
-                                .task { await loadInspection() }
+                                .task { await loadDataSize() }
                         case let .success(size):
                             Text(size.formatted(.byteCount(style: .file)))
                         case .failure:
@@ -71,13 +71,11 @@ struct ContainerView: View {
                         case nil:
                             LabeledContentCompat("Kernel") {
                                 ProgressView()
+                                    .task { await loadKernels() }
                             }
                         case .failure:
                             LabeledContentCompat("Kernel") {
-                                Button("Retry") {
-                                    installedKernels = nil
-                                    dataSize = nil
-                                }
+                                Button("Retry") { installedKernels = nil }
                             }
                         case let .success(releases):
                             Picker("Kernel", selection: Binding {
@@ -173,34 +171,32 @@ struct ContainerView: View {
             } onCancellation: { discardArchive() }
             .restartRequiredAlert(isPresented: $isPromptingRestart) {
                 dismissSettings()
-                Task {
-                    _ = try? await services.perform(RestartOperation.self, input: .init(wait: false))
-                }
+                system.restart()
             }
             .alert(isPresentingExportAlert || isSavingArchive ? .constant(nil) : $alert)
         }
     }
 
-    private func loadInspection() async {
+    private func loadDataSize() async {
+        let result = await Task.detached(priority: .utility) {
+            Result { try ContainerStore.dataSize(of: container) }
+        }.value
+        guard !Task.isCancelled else { return }
+        dataSize = result
+        if case let .failure(error) = result {
+            AlertState.report(String(localized: "Data Size"), error: error)
+        }
+    }
+
+    private func loadKernels() async {
         do {
-            let output = try await services.perform(
-                ContainerInspectOperation.self,
-                input: .init(reference: container.id)
-            )
+            let releases = try await ContainerStore.installedKernels(for: container.id)
             guard !Task.isCancelled else { return }
-            if let size = output.container?.dataSizeBytes {
-                dataSize = .success(size)
-            }
-            if container.metadata.linux != nil {
-                installedKernels = .success(output.installedKernels ?? [])
-            }
+            installedKernels = .success(releases)
         } catch {
             guard !Task.isCancelled else { return }
-            dataSize = .failure(error)
-            if container.metadata.linux != nil {
-                installedKernels = .failure(error)
-            }
-            alert = AlertState(String(localized: "Container"), errorMessage: error.diagnosticMessage)
+            installedKernels = .failure(error)
+            AlertState.report(String(localized: "Kernel"), error: error)
         }
     }
 
@@ -281,7 +277,7 @@ struct ContainerView: View {
             try FileManager.default.removeItem(at: exportedArchiveURL)
         } catch CocoaError.fileNoSuchFile {
         } catch {
-            alert = AlertState(String(localized: "Couldn’t Delete Archive"), errorMessage: error.diagnosticMessage)
+            AlertState.report(String(localized: "Couldn’t Delete Archive"), error: error)
         }
     }
 }

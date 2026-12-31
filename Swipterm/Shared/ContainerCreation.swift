@@ -1,13 +1,10 @@
 import Foundation
 import GRDB
-import os
 import Perception
 import SwiptermKit
 
 @Perceptible
 final class ContainerCreation: Identifiable {
-    private nonisolated static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Swipterm", category: "container-creation")
-
     nonisolated enum Request: Sendable {
         struct Creation: Sendable {
             enum System: Sendable {
@@ -119,7 +116,6 @@ final class ContainerCreation: Identifiable {
     @PerceptionIgnored let system: ContainerSystem
     @PerceptionIgnored private var standaloneTask: Task<Void, Never>?
     @PerceptionIgnored private var didCleanupCancel = false
-    @PerceptionIgnored private var isCanceling = false
 
     var isImport: Bool {
         job.metadata == nil
@@ -224,12 +220,7 @@ final class ContainerCreation: Identifiable {
                 },
                 onCancel: { [weak self] previousRunner in
                     guard let self else { return }
-                    do {
-                        try self.performCancelCleanup(after: previousRunner)
-                    } catch {
-                        Trace.recordError(error)
-                        Self.logger.error("cancel cleanup(\(self.id, privacy: .public)): \(error.diagnosticMessage, privacy: .public)")
-                    }
+                    self.performCancelCleanup(after: previousRunner)
                 }
             ) { [weak self] taskContext -> Container in
                 guard let self else { throw CancellationError() }
@@ -299,24 +290,12 @@ final class ContainerCreation: Identifiable {
     }
 
     func cancel() {
-        do {
-            try cancelThrowing()
-        } catch {
-            Trace.recordError(error)
-            Self.logger.error("cancel(\(self.id, privacy: .public)): \(error.diagnosticMessage, privacy: .public)")
-        }
-    }
-
-    func cancelThrowing() throws {
         switch state {
         case .canceled, .finished:
             return
         case .running, .failed:
             break
         }
-        guard !isCanceling else { return }
-        isCanceling = true
-        defer { isCanceling = false }
         let previousStandalone = standaloneTask
         standaloneTask = nil
         previousStandalone?.cancel()
@@ -325,16 +304,22 @@ final class ContainerCreation: Identifiable {
         if let operationTask, operationTask.state != .canceled {
             operationTask.cancel()
         }
-        try performCancelCleanup(after: previousStandalone)
+        performCancelCleanup(after: previousStandalone)
     }
 
-    private func performCancelCleanup(after runner: Task<Void, Never>?) throws {
+    private func performCancelCleanup(after runner: Task<Void, Never>?) {
         guard !didCleanupCancel else { return }
         didCleanupCancel = true
         state = .canceled
         store.remove(self)
         system.guestActivityDidChange()
-        try store.discard(id)
+        do {
+            try store.discard(id)
+        } catch {
+            Trace.recordError(error)
+            AppDatabase.report(error)
+            return
+        }
         system.portForwarding.removeAll(in: id)
         let id = id
         let rootURL = rootURL
@@ -344,7 +329,7 @@ final class ContainerCreation: Identifiable {
                 do {
                     try ContainerStore.moveToTrash(url)
                 } catch {
-                    Self.logger.error("moveToTrash(\(url.path, privacy: .public)): \(error.diagnosticMessage, privacy: .public)")
+                    AppDatabase.report(error)
                 }
             }
         })

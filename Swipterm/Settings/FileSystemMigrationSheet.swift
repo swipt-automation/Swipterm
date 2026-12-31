@@ -65,7 +65,6 @@ struct FileSystemMigrationSheet: View {
                 }
             }
             .interactiveDismissDisabled(isMigrating)
-            .alert(isMigrating ? .constant(nil) : $alert)
         }
     }
 
@@ -98,23 +97,13 @@ struct FileSystemMigrationSheet: View {
 
     private func dismissSheet() {
         if dismissesStartupPrompt {
-            Task {
-                do {
-                    _ = try await services.perform(
-                        ContainerMigrateOperation.self,
-                        input: .init(dismissPrompt: true)
-                    )
-                    onDismiss()
-                } catch {
-                    alert = AlertState(
-                        String(localized: "Couldn’t Migrate File System"),
-                        errorMessage: error.diagnosticMessage
-                    )
-                }
+            do {
+                try services.containers.dismissFileSystemMigrationPrompt()
+            } catch {
+                AppDatabase.report(error)
             }
-        } else {
-            onDismiss()
         }
+        onDismiss()
     }
 
     private func startMigration() {

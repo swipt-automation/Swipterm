@@ -66,10 +66,7 @@ struct ReorderableSessionStack<Content: View>: View {
                                 .draggable(SessionDrag(id: session.id))
                                 .dropDestination(for: SessionDrag.self) { items, _ in
                                     let ids = Set(items.map(\.id))
-                                    guard let source = sessionManager.sessions.firstIndex(where: { ids.contains($0.id) }),
-                                          let target = sessionManager.sessions.firstIndex(where: { $0.id == session.id })
-                                    else { return false }
-                                    _ = (source, target)
+                                    guard sessionManager.sessions.contains(where: { ids.contains($0.id) }) else { return false }
                                     Task {
                                         _ = try? await services.perform(
                                             TabMoveOperation.self,
@@ -100,7 +97,7 @@ struct ReorderableSessionStack<Content: View>: View {
                             .onDrag { SessionDrag(id: session.id).itemProvider }
                             .onDrop(of: [SessionDrag.contentType], isTargeted: nil) { providers in
                                 SessionDrag.load(from: providers, onFailure: { error in
-                                    sessionManager.recordFailure(title: String(localized: "Couldn’t Move Session"), error: error)
+                                    AlertState.report(String(localized: "Couldn’t Move Session"), error: error)
                                 }) { dragged in
                                     Task {
                                         _ = try? await services.perform(

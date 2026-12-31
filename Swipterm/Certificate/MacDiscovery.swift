@@ -2,16 +2,10 @@
     import dnssd
     import Foundation
     import Network
-    import os
     import Perception
 
     @Perceptible
     final class MacDiscovery {
-        private nonisolated static let logger = Logger(
-            subsystem: Bundle.main.bundleIdentifier ?? "io.nekohasekai.swipterm",
-            category: "mac-discovery"
-        )
-
         enum State: Equatable {
             case idle
             case browsing
@@ -237,9 +231,10 @@
                         handle(.failed(.dns(code)))
                     default:
                         let context = "\(operation) for \(name).\(Self.serviceType).local. (DNSServiceErrorType \(code))"
-                        Self.logger.error("\(context, privacy: .public): \(NWError.dns(code).diagnosticMessage, privacy: .public)")
                         if computers.isEmpty {
                             state = .failed("\(context): \(NWError.dns(code).diagnosticMessage)")
+                        } else {
+                            AlertState.report(String(localized: "Search Failed"), error: NWError.dns(code), context: context)
                         }
                     }
                 }

@@ -608,8 +608,8 @@ final class TerminalSession: Identifiable {
 
     private func openURL(_ urlString: String) {
         guard let url = URL(string: urlString) else {
-            manager.recordFailure(
-                title: String(localized: "Couldn’t Open URL"),
+            AlertState.report(
+                String(localized: "Couldn’t Open URL"),
                 error: URLError(.badURL, userInfo: [
                     NSDebugDescriptionErrorKey: "URL(string:) could not parse the terminal link (\(urlString.utf8.count) bytes)",
                 ])
@@ -656,7 +656,7 @@ final class TerminalSession: Identifiable {
                 }
                 try await center.add(request)
             } catch {
-                manager.recordFailure(title: String(localized: "Couldn’t Show Notification"), error: error)
+                AlertState.report(String(localized: "Couldn’t Show Notification"), error: error)
             }
         }
     }

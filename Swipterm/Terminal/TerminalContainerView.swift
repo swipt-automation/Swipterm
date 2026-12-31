@@ -18,7 +18,7 @@ struct TerminalContainerView: View {
             if sessionManager.pendingToolInstallation != nil { return true }
         #endif
         return alert != nil || sessionManager.pendingPasteConfirmation != nil
-            || sessionManager.isNotificationAccessDenied || sessionManager.pendingFailure != nil
+            || sessionManager.isNotificationAccessDenied
             || sessionManager.configurationIssue != nil
     }
 
@@ -110,11 +110,6 @@ struct TerminalContainerView: View {
                 guard let issue else { return }
                 sessionManager.configurationIssue = nil
                 alert = AlertState(String(localized: "Ghostty Configuration"), errorMessage: issue)
-            }
-            .onChangeCompat(of: sessionManager.pendingFailure, initial: true) { failure in
-                guard let failure else { return }
-                sessionManager.pendingFailure = nil
-                alert = AlertState(failure.title, errorMessage: failure.message)
             }
             .onChangeCompat(of: isRunning) { isRunning in
                 if !isRunning {

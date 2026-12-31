@@ -54,20 +54,7 @@ struct EditGhosttyConfigView: View {
             .onDisappear {
                 let latest = content
                 guard latest != lastSaved else { return }
-                let services = services
-                let isLight = scheme == .light
-                let isDark = scheme == .dark
-                Task {
-                    _ = try? await services.perform(
-                        GhosttyConfigSetOperation.self,
-                        input: .init(
-                            applyLight: isLight,
-                            applyDark: isDark,
-                            source: .inline(latest),
-                            activateCustomMode: false
-                        )
-                    )
-                }
+                Task { await save(latest) }
             }
     }
 
@@ -84,7 +71,7 @@ struct EditGhosttyConfigView: View {
             )
             lastSaved = text
         } catch {
-            alert = AlertState(String(localized: "Ghostty Configuration"), errorMessage: error.diagnosticMessage)
+            AlertState.report(String(localized: "Ghostty Configuration"), error: error)
         }
     }
 }

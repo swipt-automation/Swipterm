@@ -139,8 +139,7 @@ private struct HostMountEditorView: View {
     var body: some View {
         WithPerceptionTracking {
             let hostMounts = services.hostMounts
-            let currentFailure = original.flatMap { hostMounts.bootFailures[$0.guestPath] }
-            let retry = !canSave && currentFailure != nil
+            let retry = !canSave && original.map { hostMounts.bootFailures[$0.guestPath] != nil } == true
             Form {
                 Section {
                     if HostMount.allowsArbitraryPaths {
@@ -203,10 +202,6 @@ private struct HostMountEditorView: View {
                     }
 
                     Toggle("Read-Only", isOn: $isReadOnly)
-                } footer: {
-                    if let currentFailure {
-                        Text(verbatim: currentFailure)
-                    }
                 }
 
                 if original != nil {

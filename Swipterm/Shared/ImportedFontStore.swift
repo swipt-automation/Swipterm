@@ -7,7 +7,6 @@ import UIKit
 final class ImportedFontStore {
     private(set) var fonts: [ImportedFont] = []
     private(set) var unavailable: [UnavailableFont] = []
-    private(set) var loadFailure: (any Error)?
 
     private let files = ImportedFontFiles()
     @PerceptionIgnored private var bootstrapTask: Task<Void, any Error>?
@@ -37,9 +36,10 @@ final class ImportedFontStore {
                 (fonts, unavailable) = try await Trace.span("ImportedFontStore.load", layer: "store") {
                     try await files.load()
                 }
-                loadFailure = nil
+                for failure in unavailable {
+                    AlertState.report(String(localized: "Couldn’t Load Font"), error: failure)
+                }
             } catch {
-                loadFailure = error
                 bootstrapTask = nil
                 throw error
             }

@@ -378,6 +378,9 @@ final class HostMountStore {
         activeMounts = state.mounted
         activeLeases = state.takeLeases()
         bootFailures = state.failures
+        if !bootFailures.isEmpty {
+            AlertState.report(String(localized: "Couldn’t Mount Directory"), error: HostMountError.startupFailures(bootFailures))
+        }
 
         if !state.refreshed.isEmpty {
             let refreshedRecords = state.refreshed.map { item in

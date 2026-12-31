@@ -205,7 +205,11 @@ final class AppServices {
                 system.onWillBoot = jit.willBoot
                 await certificates.refresh()
             #endif
-            try? await fonts.bootstrap()
+            do {
+                try await fonts.bootstrap()
+            } catch {
+                AlertState.report(String(localized: "Couldn’t Update Fonts"), error: error)
+            }
             try await system.bootstrap(jobs: jobs)
             await system.waitWhile { system.state == .checking }
         }
