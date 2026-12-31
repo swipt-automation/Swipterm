@@ -117,9 +117,6 @@ struct ContainerView: View {
                         isConfirmingDelete = true
                     }
                     .disabled(occupancy != nil)
-                    .confirmationDialog("Delete Container?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-                        Button("Delete", role: .destructive, action: deleteContainer)
-                    }
                 }
             }
             .navigationTitle(Text(verbatim: container.metadata.name))
@@ -134,6 +131,10 @@ struct ContainerView: View {
                         isPresentingMigration = false
                     }
                 )
+            }
+            .alert("Delete Container?", isPresented: $isConfirmingDelete) {
+                Button("Delete", role: .destructive, action: deleteContainer)
+                Button("Cancel", role: .cancel) {}
             }
             .alert("Export Container?", isPresented: $isConfirmingExport) {
                 Button("Export", action: export)

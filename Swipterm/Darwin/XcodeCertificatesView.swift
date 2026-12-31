@@ -182,8 +182,9 @@
                             }
                         }
                         .disabled(isRevoking)
-                        .confirmationDialog("Revoke Certificate?", isPresented: $confirmingRevoke, titleVisibility: .visible) {
+                        .alert("Revoke Certificate?", isPresented: $confirmingRevoke) {
                             Button("Revoke", role: .destructive) { revoke() }
+                            Button("Cancel", role: .cancel) {}
                         } message: {
                             Text("Apps and provisioning profiles that use this certificate may stop working.")
                         }

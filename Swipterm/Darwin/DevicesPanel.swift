@@ -196,15 +196,15 @@
                 } onCancellation: {
                     discardExportedPairing()
                 }
-                .confirmationDialog(
+                .alert(
                     "Remove \(unpairTarget?.name ?? "")?",
                     isPresented: Binding { unpairTarget != nil } set: { if !$0 { unpairTarget = nil } },
-                    titleVisibility: .visible,
                     presenting: unpairTarget
                 ) { device in
                     Button("Remove", role: .destructive) {
                         unpair(device)
                     }
+                    Button("Cancel", role: .cancel) {}
                 }
                 .alert($alert)
                 .onAppear(perform: store.identifySelfDeviceInBackground)

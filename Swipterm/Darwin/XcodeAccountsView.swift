@@ -206,10 +206,9 @@
         @Environment(\.appServices) private var services
 
         func body(content: Content) -> some View {
-            content.confirmationDialog(
+            content.alert(
                 "Sign Out of \(account ?? "")?",
                 isPresented: Binding { account != nil } set: { if !$0 { account = nil } },
-                titleVisibility: .visible,
                 presenting: account
             ) { account in
                 Button("Sign Out", role: .destructive) {
@@ -227,6 +226,7 @@
                         }
                     }
                 }
+                Button("Cancel", role: .cancel) {}
             }
         }
     }

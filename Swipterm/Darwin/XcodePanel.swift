@@ -211,15 +211,15 @@
                         alert = AlertState(String(localized: "Couldn’t Import File"), errorMessage: error.diagnosticMessage)
                     }
                 }
-                .confirmationDialog(
+                .alert(
                     "Delete Xcode \(deletionTarget.map(displayName) ?? "")?",
                     isPresented: Binding { deletionTarget != nil } set: { if !$0 { deletionTarget = nil } },
-                    titleVisibility: .visible,
                     presenting: deletionTarget
                 ) { xcode in
                     Button("Delete", role: .destructive) {
                         delete(xcode)
                     }
+                    Button("Cancel", role: .cancel) {}
                 }
                 .alert($alert)
                 .onChangeCompat(of: installationTask == nil) { isFinished in
