@@ -716,8 +716,7 @@
                 } else {
                     rawEndpoint = try await context.prompt.requestText(TextPromptRequest(
                         title: String(localized: "Host"),
-                        placeholder: "mac.local",
-                        keyboard: .url
+                        placeholder: "mac.local"
                     ))
                 }
             }

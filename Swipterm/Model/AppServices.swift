@@ -136,11 +136,10 @@ final class AppServices {
     nonisolated func perform<Op: AppOperation>(
         _: Op.Type,
         input: Op.Input,
-        prompt: (any PromptChannel)? = nil,
+        prompt: any PromptChannel = NonInteractivePromptChannel(),
         origin: OperationOrigin = .gui
     ) async throws -> Op.Output {
-        let activePrompt = prompt ?? GUIPromptChannel()
-        return try await traces.execute(
+        try await traces.execute(
             operation: Op.id,
             origin: origin.rawValue,
             inputs: Op.traceInputs(for: input),
@@ -150,7 +149,7 @@ final class AppServices {
             let context = OperationContext(
                 services: self,
                 origin: origin,
-                prompt: activePrompt,
+                prompt: prompt,
                 invocation: nil,
                 outputFormat: .text
             )
@@ -160,7 +159,7 @@ final class AppServices {
 
     nonisolated func perform<Op: AppOperation>(
         _ operation: Op.Type,
-        prompt: (any PromptChannel)? = nil,
+        prompt: any PromptChannel = NonInteractivePromptChannel(),
         origin: OperationOrigin = .gui
     ) async throws -> Op.Output where Op.Input == EmptyInput {
         try await perform(operation, input: EmptyInput(), prompt: prompt, origin: origin)

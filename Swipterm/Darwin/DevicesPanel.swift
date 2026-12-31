@@ -11,12 +11,62 @@
         case swipDebugSetup
     }
 
+    private enum DeviceSheet: Identifiable {
+        case beacon
+        case pin
+
+        var id: Self { self }
+    }
+
+    @MainActor
+    @Perceptible
+    private final class DevicePairingPrompt: PromptChannel {
+        struct Challenge: Equatable {
+            let deviceName: String
+            let lastAttemptIncorrect: Bool
+            let throttleSeconds: Int
+        }
+
+        private(set) var challenge: Challenge?
+        @PerceptionIgnored private var continuation: CheckedContinuation<String, any Error>?
+
+        @MainActor
+        func requestCode(_ request: CodePromptRequest) async throws -> CodePromptResponse {
+            challenge = Challenge(
+                deviceName: request.title,
+                lastAttemptIncorrect: request.incorrect,
+                throttleSeconds: request.throttleSeconds
+            )
+            let pin = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation = $0 }
+            } onCancel: {
+                Task { @MainActor in self.resume(with: .failure(CancellationError())) }
+            }
+            return .code(pin)
+        }
+
+        func submit(_ pin: String) {
+            resume(with: .success(pin))
+        }
+
+        private func resume(with result: Result<String, any Error>) {
+            continuation?.resume(with: result)
+            continuation = nil
+        }
+    }
+
+    private struct DevicePairing {
+        let prompt: DevicePairingPrompt
+        let task: Task<Void, Never>
+    }
+
     struct DevicesPanel: View {
         let store: DeviceStore
 
         @Environment(\.appServices) private var services
         @State private var path: [DeviceRoute] = []
         @State private var isBeaconing = false
+        @State private var pairing: DevicePairing?
         @State private var unpairTarget: ManagedDevice?
         @State private var isImporting = false
         @State private var exportedPairingURL: URL?
@@ -70,6 +120,7 @@
                                 } label: {
                                     Label("Pair Nearby Device…", systemImage: "antenna.radiowaves.left.and.right")
                                 }
+                                .disabled(pairing != nil)
                                 Button {
                                     isImporting = true
                                 } label: {
@@ -99,18 +150,38 @@
                         }
                     }
                 }
-                .sheet(isPresented: $isBeaconing) {
-                    DeviceBeaconingView(
-                        store: store,
-                        onPairDevice: { device in
-                            isBeaconing = false
-                            pair(device)
-                        },
-                        onFinished: {
-                            isBeaconing = false
+                .sheet(item: Binding<DeviceSheet?> {
+                    if isBeaconing {
+                        return .beacon
+                    }
+                    return pairing?.prompt.challenge == nil ? nil : .pin
+                } set: { sheet in
+                    guard sheet == nil else { return }
+                    if isBeaconing {
+                        isBeaconing = false
+                    } else {
+                        pairing?.task.cancel()
+                    }
+                }) { sheet in
+                    switch sheet {
+                    case .beacon:
+                        DeviceBeaconingView(
+                            store: store,
+                            onPairDevice: { device in
+                                isBeaconing = false
+                                pair(device)
+                            },
+                            onFinished: {
+                                isBeaconing = false
+                            }
+                        )
+                        .presentationDetentsCompat([.large], dragIndicator: .visible)
+                    case .pin:
+                        if let pairing {
+                            PairingPINView(prompt: pairing.prompt, onCancel: pairing.task.cancel)
+                                .presentationDetentsCompat([.medium, .large], dragIndicator: .visible)
                         }
-                    )
-                    .presentationDetentsCompat([.large], dragIndicator: .visible)
+                    }
                 }
                 .fileImporter(isPresented: $isImporting, allowedContentTypes: [.item]) { result in
                     importPairing(result)
@@ -172,7 +243,7 @@
             return DeviceRow(
                 device: device,
                 isBusy: isBusy,
-                isPairingDisabled: isBusy,
+                isPairingDisabled: pairing != nil,
                 awaitingConsent: store.awaitingConsentDevices.contains(device.udid)
             ) {
                 pair(device)
@@ -229,10 +300,12 @@
         }
 
         private func pair(_ device: ManagedDevice) {
-            guard !store.busyDevices.contains(device.udid) else { return }
-            Task {
+            guard pairing == nil, !store.busyDevices.contains(device.udid) else { return }
+            let prompt = DevicePairingPrompt()
+            let task = Task {
+                defer { pairing = nil }
                 do {
-                    _ = try await services.perform(DevicePairOperation.self, input: .init(selector: device.udid))
+                    _ = try await services.perform(DevicePairOperation.self, input: .init(selector: device.udid), prompt: prompt)
                 } catch is CancellationError {
                 } catch let error as DarwinError where error.code == .localNetworkDenied {
                     alert = .noLocalNetworkAccess
@@ -240,6 +313,7 @@
                     alert = AlertState(String(localized: "Unable to Pair"), errorMessage: error.diagnosticMessage)
                 }
             }
+            pairing = DevicePairing(prompt: prompt, task: task)
         }
 
         private func unpair(_ device: ManagedDevice) {
@@ -368,6 +442,85 @@
                         .disabled(isPairingDisabled)
                 }
             }
+        }
+    }
+
+    private struct PairingPINView: View {
+        let prompt: DevicePairingPrompt
+        let onCancel: () -> Void
+
+        @State private var pin = ""
+        @FocusState private var isFocused: Bool
+
+        private static let retryFormatter: DateComponentsFormatter = {
+            let formatter = DateComponentsFormatter()
+            formatter.unitsStyle = .full
+            return formatter
+        }()
+
+        var body: some View {
+            WithPerceptionTracking {
+                let challenge = prompt.challenge
+                let deviceName = challenge?.deviceName ?? ""
+                let instruction = Text("Enter the verification code displayed on \"\(deviceName)\".")
+                NavigationStackCompat {
+                    Form {
+                        Section {
+                            TextField(text: $pin, prompt: Text(verbatim: "000000")) {
+                                instruction
+                            }
+                            .font(.body.monospaced())
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                            .submitLabel(.done)
+                            .multilineTextAlignment(.center)
+                            .focused($isFocused)
+                            .onSubmit(submit)
+                            .onChangeCompat(of: pin) { newValue in
+                                let filtered = String(newValue.filter(\.isNumber).prefix(6))
+                                if filtered != newValue {
+                                    pin = filtered
+                                }
+                            }
+                        } footer: {
+                            Group {
+                                if let throttleSeconds = challenge?.throttleSeconds, throttleSeconds > 0 {
+                                    Text("Try again in \(Self.retryFormatter.string(from: TimeInterval(throttleSeconds)) ?? "")")
+                                } else {
+                                    instruction
+                                }
+                            }
+                            .foregroundStyle(challenge?.lastAttemptIncorrect == true ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                        }
+                    }
+                    .scrollDismissesKeyboardInteractivelyCompat()
+                    .navigationTitle(Text(verbatim: deviceName))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", action: onCancel)
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Pair", action: submit)
+                                .disabled(pin.count != 6)
+                        }
+                    }
+                    .onAppear {
+                        isFocused = true
+                    }
+                    .onChangeCompat(of: challenge) { challenge in
+                        if challenge?.lastAttemptIncorrect == true {
+                            isFocused = true
+                        }
+                    }
+                }
+            }
+        }
+
+        private func submit() {
+            guard pin.count == 6 else { return }
+            prompt.submit(pin)
+            pin = ""
         }
     }
 

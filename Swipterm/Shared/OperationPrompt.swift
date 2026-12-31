@@ -1,19 +1,8 @@
 import Darwin
 import Foundation
-import ObjectiveC
-import Perception
-import SwiftUI
 import SwiptermKit
 import UIKit
 import UniformTypeIdentifiers
-
-nonisolated enum PromptKeyboardKind: Sendable, Equatable {
-    case standard
-    case email
-    case url
-    case number
-    case ascii
-}
 
 nonisolated struct TextPromptRequest: Sendable, Equatable {
     let title: String
@@ -23,7 +12,6 @@ nonisolated struct TextPromptRequest: Sendable, Equatable {
     var defaultValue: String = ""
     var isSecret: Bool = false
     var allowsEmpty: Bool = false
-    var keyboard: PromptKeyboardKind = .standard
 }
 
 nonisolated struct CredentialsPromptRequest: Sendable, Equatable {
@@ -148,9 +136,7 @@ nonisolated extension PromptChannel {
     }
 }
 
-nonisolated struct NonInteractivePromptChannel: PromptChannel {
-    init() {}
-
+nonisolated extension PromptChannel {
     func inform(_: String) async throws {}
 
     func requestText(_ request: TextPromptRequest) async throws -> String {
@@ -173,6 +159,8 @@ nonisolated struct NonInteractivePromptChannel: PromptChannel {
         throw OperationError(.promptRequired, "interactive file selection required: \(request.title)")
     }
 }
+
+nonisolated struct NonInteractivePromptChannel: PromptChannel {}
 
 actor TerminalPromptChannel: PromptChannel {
     private let invocation: HostCommands.Invocation
@@ -498,96 +486,9 @@ actor TerminalPromptChannel: PromptChannel {
     }
 }
 
-actor GUIPromptChannel: PromptChannel {
-    private var pendingNotices: [String] = []
-
-    init() {}
-
-    func inform(_ message: String) async throws {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            pendingNotices.append(trimmed)
-        }
-    }
-
-    private func mergedMessage(_ explicit: String?) -> String? {
-        let notices = pendingNotices
-        pendingNotices.removeAll()
-        let parts = ([explicit] + notices.map(Optional.some)).compactMap { value -> String? in
-            guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-                return nil
-            }
-            return trimmed
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: "\n")
-    }
-
-    func requestText(_ request: TextPromptRequest) async throws -> String {
-        var resolved = request
-        resolved.message = mergedMessage(request.message)
-        return try await Trace.span("prompt.gui.text", layer: "prompt", inputs: [
-            TraceAttribute("title", .string(request.title)),
-            TraceAttribute("secret", .bool(request.isSecret)),
-        ]) {
-            try await GUIPromptPresenter.shared.presentSheet { finish in
-                GUITextPromptSheet(request: resolved, finish: finish)
-            }
-        }
-    }
-
-    func requestCredentials(_ request: CredentialsPromptRequest) async throws -> CredentialsPromptResponse {
-        var resolved = request
-        resolved.message = mergedMessage(request.message)
-        return try await Trace.span("prompt.gui.credentials", layer: "prompt", inputs: [
-            TraceAttribute("title", .string(request.title)),
-        ]) {
-            try await GUIPromptPresenter.shared.presentSheet { finish in
-                GUICredentialsPromptSheet(request: resolved, finish: finish)
-            }
-        }
-    }
-
-    func requestCode(_ request: CodePromptRequest) async throws -> CodePromptResponse {
-        var resolved = request
-        resolved.message = mergedMessage(request.message)
-        return try await Trace.span("prompt.gui.code", layer: "prompt", inputs: [
-            TraceAttribute("title", .string(request.title)),
-            TraceAttribute("digits", .int(Int64(request.digits))),
-            TraceAttribute("incorrect", .bool(request.incorrect)),
-        ]) {
-            try await GUIPromptPresenter.shared.presentSheet { finish in
-                GUICodePromptSheet(request: resolved, finish: finish)
-            }
-        }
-    }
-
-    func requestChoice(_ request: ChoicePromptRequest) async throws -> Int {
-        var resolved = request
-        resolved.message = mergedMessage(request.message)
-        return try await Trace.span("prompt.gui.choice", layer: "prompt", inputs: [
-            TraceAttribute("title", .string(request.title)),
-            TraceAttribute("count", .int(Int64(request.items.count))),
-        ]) {
-            try await GUIPromptPresenter.shared.presentSheet { finish in
-                GUIChoicePromptSheet(request: resolved, finish: finish)
-            }
-        }
-    }
-
-    func requestFiles(_ request: FilePromptRequest) async throws -> [PromptSelectedFile] {
-        _ = mergedMessage(nil)
-        return try await Trace.span("prompt.gui.files", layer: "prompt", inputs: [
-            TraceAttribute("title", .string(request.title)),
-        ]) {
-            try await GUIPromptPresenter.shared.presentFilePicker(request)
-        }
-    }
-}
-
 @MainActor
 final class GUIPromptPresenter {
     static let shared = GUIPromptPresenter()
-    private static var dismissalDelegateKey: UInt8 = 0
 
     private var active = false
     private var queue: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
@@ -642,59 +543,6 @@ final class GUIPromptPresenter {
         }
     }
 
-    func presentSheet<Value: Sendable, Content: View>(
-        @ViewBuilder makeView: @MainActor (@escaping @Sendable (Result<Value, any Error>) -> Void) -> Content
-    ) async throws -> Value {
-        try await acquireSlot()
-        defer { releaseSlot() }
-        let presenter = try await waitForPresenter()
-        presenter.view.endEditing(true)
-        let box = PromptSheetCompletionBox<Value>()
-        var hosted: UIViewController?
-        let view = makeView { result in
-            MainActor.assumeIsolated {
-                guard box.tryResolve(result) else { return }
-                if let hosted, hosted.presentingViewController != nil {
-                    hosted.dismiss(animated: true) {
-                        box.deliver()
-                    }
-                } else {
-                    box.deliver()
-                }
-            }
-        }
-        let controller = UIHostingController(rootView: view)
-        hosted = controller
-        controller.modalPresentationStyle = .formSheet
-        let dismissal = SheetDismissalBridge {
-            if box.tryResolve(.failure(CancellationError())) {
-                box.deliver()
-            }
-        }
-        objc_setAssociatedObject(controller, &Self.dismissalDelegateKey, dismissal, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        controller.presentationController?.delegate = dismissal
-        defer { ModalPresentations.app.didDismiss(controller) }
-        let outcome = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Result<Value, any Error>, Never>) in
-                box.attach(continuation)
-                ModalPresentations.app.present(controller, from: presenter)
-            }
-        } onCancel: {
-            Task { @MainActor in
-                if box.tryResolve(.failure(CancellationError())) {
-                    if controller.presentingViewController != nil {
-                        controller.dismiss(animated: true) {
-                            box.deliver()
-                        }
-                    } else {
-                        box.deliver()
-                    }
-                }
-            }
-        }
-        return try outcome.get()
-    }
-
     func presentFilePicker(_ request: FilePromptRequest) async throws -> [PromptSelectedFile] {
         try await acquireSlot()
         defer { releaseSlot() }
@@ -725,357 +573,6 @@ final class GUIPromptPresenter {
             }
             return exported.map(PromptSelectedFile.hostURL)
         }
-    }
-}
-
-@MainActor
-private final class PromptSheetCompletionBox<Value: Sendable> {
-    private var continuation: CheckedContinuation<Result<Value, any Error>, Never>?
-    private var result: Result<Value, any Error>?
-    private var resolved = false
-    private var delivered = false
-
-    func attach(_ continuation: CheckedContinuation<Result<Value, any Error>, Never>) {
-        if delivered, let result {
-            self.result = nil
-            continuation.resume(returning: result)
-        } else {
-            self.continuation = continuation
-        }
-    }
-
-    func tryResolve(_ value: Result<Value, any Error>) -> Bool {
-        guard !resolved else { return false }
-        resolved = true
-        result = value
-        return true
-    }
-
-    func deliver() {
-        guard resolved, !delivered else { return }
-        delivered = true
-        if let continuation, let result {
-            self.continuation = nil
-            self.result = nil
-            continuation.resume(returning: result)
-        }
-    }
-}
-
-@MainActor
-private final class SheetDismissalBridge: NSObject, UIAdaptivePresentationControllerDelegate {
-    private var onDismiss: (() -> Void)?
-
-    init(onDismiss: @escaping () -> Void) {
-        self.onDismiss = onDismiss
-    }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
-        onDismiss?()
-        onDismiss = nil
-    }
-}
-
-private extension PromptKeyboardKind {
-    var uiKeyboardType: UIKeyboardType {
-        switch self {
-        case .standard: .default
-        case .email: .emailAddress
-        case .url: .URL
-        case .number: .numberPad
-        case .ascii: .asciiCapable
-        }
-    }
-}
-
-private struct GUITextPromptSheet: View {
-    let request: TextPromptRequest
-    let finish: (Result<String, any Error>) -> Void
-
-    @State private var text: String
-    @FocusState private var isFocused: Bool
-
-    init(request: TextPromptRequest, finish: @escaping (Result<String, any Error>) -> Void) {
-        self.request = request
-        self.finish = finish
-        _text = State(initialValue: request.defaultValue)
-    }
-
-    private var canSubmit: Bool {
-        request.allowsEmpty || !resolvedValue.isEmpty
-    }
-
-    private var resolvedValue: String {
-        request.isSecret ? text : text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var body: some View {
-        NavigationStackCompat {
-            Form {
-                Section {
-                    if request.isSecret {
-                        SecureField(request.label ?? request.title, text: $text, prompt: Text(verbatim: request.placeholder))
-                            .focused($isFocused)
-                            .submitLabel(.done)
-                            .onSubmit(submit)
-                    } else {
-                        TextField(request.label ?? request.title, text: $text, prompt: Text(verbatim: request.placeholder))
-                            .keyboardType(request.keyboard.uiKeyboardType)
-                            .textInputAutocapitalization(request.keyboard == .standard ? .sentences : .never)
-                            .disableAutocorrection(request.keyboard != .standard)
-                            .focused($isFocused)
-                            .submitLabel(.done)
-                            .onSubmit(submit)
-                    }
-                } footer: {
-                    if let message = request.message {
-                        Text(verbatim: message)
-                    }
-                }
-            }
-            .scrollDismissesKeyboardInteractivelyCompat()
-            .navigationTitle(Text(verbatim: request.title))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) {
-                        finish(.failure(CancellationError()))
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Continue", action: submit)
-                        .disabled(!canSubmit)
-                }
-            }
-            .onAppear {
-                isFocused = true
-            }
-        }
-        .presentationDetentsCompat([.medium, .large], dragIndicator: .visible)
-    }
-
-    private func submit() {
-        guard canSubmit else { return }
-        finish(.success(resolvedValue))
-    }
-}
-
-private struct GUICredentialsPromptSheet: View {
-    private enum Field {
-        case account, password
-    }
-
-    let request: CredentialsPromptRequest
-    let finish: (Result<CredentialsPromptResponse, any Error>) -> Void
-
-    @State private var account: String
-    @State private var password = ""
-    @FocusState private var focusedField: Field?
-
-    init(
-        request: CredentialsPromptRequest,
-        finish: @escaping (Result<CredentialsPromptResponse, any Error>) -> Void
-    ) {
-        self.request = request
-        self.finish = finish
-        _account = State(initialValue: request.prefilledAccount ?? "")
-    }
-
-    private var trimmedAccount: String {
-        account.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var canSubmit: Bool {
-        !trimmedAccount.isEmpty && !password.isEmpty
-    }
-
-    var body: some View {
-        NavigationStackCompat {
-            Form {
-                Section {
-                    LabeledContentCompat {
-                        TextField(request.accountLabel, text: $account, prompt: Text("Required"))
-                            .foregroundStyle(.primary)
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
-                            .focused($focusedField, equals: .account)
-                            .submitLabel(.next)
-                            .onSubmit { focusedField = .password }
-                    } label: {
-                        Text(verbatim: request.accountLabel)
-                    }
-                    LabeledContentCompat {
-                        SecureField(request.passwordLabel, text: $password, prompt: Text("Required"))
-                            .foregroundStyle(.primary)
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .textContentType(.password)
-                            .focused($focusedField, equals: .password)
-                            .submitLabel(.go)
-                            .onSubmit(submit)
-                    } label: {
-                        Text(verbatim: request.passwordLabel)
-                    }
-                } footer: {
-                    if let message = request.message {
-                        Text(verbatim: message)
-                    }
-                }
-            }
-            .scrollDismissesKeyboardInteractivelyCompat()
-            .navigationTitle(Text(verbatim: request.title))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) {
-                        finish(.failure(CancellationError()))
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Continue", action: submit)
-                        .disabled(!canSubmit)
-                }
-            }
-            .onAppear {
-                focusedField = trimmedAccount.isEmpty ? .account : .password
-            }
-        }
-        .presentationDetentsCompat([.medium, .large], dragIndicator: .visible)
-    }
-
-    private func submit() {
-        guard canSubmit else { return }
-        finish(.success(CredentialsPromptResponse(account: trimmedAccount, password: password)))
-    }
-}
-
-private struct GUICodePromptSheet: View {
-    let request: CodePromptRequest
-    let finish: (Result<CodePromptResponse, any Error>) -> Void
-
-    @State private var code = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        NavigationStackCompat {
-            Form {
-                Section {
-                    TextField(
-                        text: $code,
-                        prompt: Text(verbatim: String(repeating: "0", count: max(1, request.digits)))
-                    ) {
-                        Text(verbatim: request.title)
-                    }
-                    .font(.body.monospaced())
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    .multilineTextAlignment(.center)
-                    .focused($isFocused)
-                    .submitLabel(.done)
-                    .onSubmit(submitCode)
-                    .onChangeCompat(of: code) { newValue in
-                        let filtered = String(newValue.filter(\.isNumber).prefix(request.digits))
-                        if filtered != newValue {
-                            code = filtered
-                        }
-                    }
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if request.incorrect {
-                            Text("The code you entered was not valid.")
-                                .foregroundStyle(.red)
-                        }
-                        if request.throttleSeconds > 0 {
-                            Text(verbatim: "Try again in \(request.throttleSeconds)s")
-                                .foregroundStyle(request.incorrect ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
-                        }
-                        if let message = request.message {
-                            Text(verbatim: message)
-                        }
-                    }
-                }
-
-                if !request.alternatives.isEmpty {
-                    Section {
-                        ForEach(request.alternatives) { alternative in
-                            Button(alternative.label) {
-                                finish(.success(.alternative(alternative.id)))
-                            }
-                        }
-                    }
-                }
-            }
-            .scrollDismissesKeyboardInteractivelyCompat()
-            .navigationTitle(Text(verbatim: request.title))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) {
-                        finish(.failure(CancellationError()))
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Continue", action: submitCode)
-                        .disabled(code.count != request.digits)
-                }
-            }
-            .onAppear {
-                isFocused = true
-            }
-        }
-        .presentationDetentsCompat([.medium, .large], dragIndicator: .visible)
-    }
-
-    private func submitCode() {
-        guard code.count == request.digits else { return }
-        finish(.success(.code(code)))
-    }
-}
-
-private struct GUIChoicePromptSheet: View {
-    let request: ChoicePromptRequest
-    let finish: (Result<Int, any Error>) -> Void
-
-    var body: some View {
-        NavigationStackCompat {
-            Form {
-                Section {
-                    ForEach(request.items) { item in
-                        Button {
-                            finish(.success(item.id))
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: item.title)
-                                    .foregroundStyle(.primary)
-                                if let subtitle = item.subtitle, !subtitle.isEmpty {
-                                    Text(verbatim: subtitle)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                } footer: {
-                    if let message = request.message {
-                        Text(verbatim: message)
-                    }
-                }
-            }
-            .navigationTitle(Text(verbatim: request.title))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) {
-                        finish(.failure(CancellationError()))
-                    }
-                }
-            }
-        }
-        .presentationDetentsCompat([.medium, .large], dragIndicator: .visible)
     }
 }
 

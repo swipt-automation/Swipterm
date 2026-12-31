@@ -202,8 +202,7 @@
                 do {
                     _ = try await services.perform(
                         CertificateImportMacOperation.self,
-                        input: .init(host: enteredHost, username: resolvedUsername, password: enteredPassword),
-                        prompt: NonInteractivePromptChannel()
+                        input: .init(host: enteredHost, username: resolvedUsername, password: enteredPassword)
                     )
                     guard !Task.isCancelled else { return }
                     dismiss()
