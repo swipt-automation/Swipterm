@@ -88,15 +88,11 @@ func packageDebug(format, productsDir string) error {
 		}
 		defer os.RemoveAll(stagingDir)
 		return products.writeIPA(stagingDir, filepath.Join(debugPath, "Swipterm.ipa"))
-	case "app":
+	case "deb":
 		if err := os.RemoveAll(filepath.Join(debugPath, "Swipterm.app")); err != nil {
 			return err
 		}
-		appDir, _, err := products.stageJailbreakApp(debugPath)
-		if err != nil {
-			return err
-		}
-		return codesignAppBundle(appDir, jailbreakEntitlements)
+		return products.writeDebs(debugPath, debugPath, "debug", gzip.BestSpeed)
 	default:
 		return errors.New("unknown debug package format: " + format)
 	}
@@ -165,7 +161,11 @@ func packageTIPA(stagingDir string) error {
 }
 
 func packageDebs(stagingDir string) error {
-	appDir, info, err := jailbreakProducts.stageJailbreakApp(stagingDir)
+	return jailbreakProducts.writeDebs(stagingDir, "build", "nightly", gzip.BestCompression)
+}
+
+func (p buildProducts) writeDebs(stagingDir, outputDir, prerelease string, compressionLevel int) error {
+	appDir, info, err := p.stageJailbreakApp(stagingDir)
 	if err != nil {
 		return err
 	}
@@ -173,10 +173,10 @@ func packageDebs(stagingDir string) error {
 		return err
 	}
 
-	version := info["CFBundleShortVersionString"].(string) + "~nightly." + info["CFBundleVersion"].(string)
+	version := info["CFBundleShortVersionString"].(string) + "~" + prerelease + "." + info["CFBundleVersion"].(string)
 	repository := githubRepository()
 	for _, target := range debTargets {
-		if err := writeDeb(appDir, info, version, repository, target, filepath.Join("build", target.assetName)); err != nil {
+		if err := writeDeb(appDir, info, version, repository, target, compressionLevel, filepath.Join(outputDir, target.assetName)); err != nil {
 			return err
 		}
 	}
@@ -400,11 +400,11 @@ func writeAppZip(appDir, outputPath string) error {
 	return file.Close()
 }
 
-func writeDeb(appDir string, info map[string]any, debVersion, repository string, target debTarget, outputPath string) error {
+func writeDeb(appDir string, info map[string]any, debVersion, repository string, target debTarget, compressionLevel int, outputPath string) error {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	var dataBuf bytes.Buffer
-	installedBytes, err := writeDebDataTarGz(&dataBuf, appDir, target.installPrefix, now)
+	installedBytes, err := writeDebDataTarGz(&dataBuf, appDir, target.installPrefix, compressionLevel, now)
 	if err != nil {
 		return err
 	}
@@ -440,8 +440,8 @@ func writeDeb(appDir string, info map[string]any, debVersion, repository string,
 	return os.WriteFile(outputPath, debBuf.Bytes(), 0o644)
 }
 
-func writeDebDataTarGz(output io.Writer, appDir, installPrefix string, modTime time.Time) (int64, error) {
-	gzipWriter, err := gzip.NewWriterLevel(output, gzip.BestCompression)
+func writeDebDataTarGz(output io.Writer, appDir, installPrefix string, compressionLevel int, modTime time.Time) (int64, error) {
+	gzipWriter, err := gzip.NewWriterLevel(output, compressionLevel)
 	if err != nil {
 		return 0, err
 	}

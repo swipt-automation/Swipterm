@@ -2,13 +2,14 @@ SHELL := /bin/bash -o pipefail
 .SILENT:
 .DEFAULT_GOAL := build_ios_ipa
 
-DEBUG_SETTINGS := ARCHS=arm64
+LOCAL_WORKSPACE := build/Swipterm-Local.xcworkspace
+DEBUG_SETTINGS := ARCHS=arm64 $(if $(SWIPTERMKIT),-workspace $(LOCAL_WORKSPACE))
 
 PREFIX_MAPPINGS = $$(WORKSPACE_DIR:dir:standardizepath)=/^wt $$(INDEX_DATA_STORE_DIR:dir:standardizepath:dir:standardizepath)=/^dd
 XCODEBUILD_CACHE_FLAGS = COMPILATION_CACHE_ENABLE_CACHING=YES \
 	SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES \
 	'SWIFT_OTHER_PREFIX_MAPPINGS=$(PREFIX_MAPPINGS)' 'CLANG_OTHER_PREFIX_MAPPINGS=$(PREFIX_MAPPINGS)'
-DEBUG_PRODUCTS = "$$(xcodebuild -showBuildSettings -scheme Swipterm-Sideload -configuration Debug -destination 'generic/platform=iOS' $(XCODEBUILD_FLAGS) 2>/dev/null | awk -F ' = ' '/ BUILT_PRODUCTS_DIR = / { print $$2; exit }')"
+DEBUG_PRODUCTS = "$$(xcodebuild -showBuildSettings -scheme Swipterm-Sideload -configuration Debug -destination 'generic/platform=iOS' $(DEBUG_SETTINGS) $(XCODEBUILD_FLAGS) 2>/dev/null | awk -F ' = ' '/ BUILT_PRODUCTS_DIR = / { print $$2; exit }')"
 
 ifneq ($(shell command -v xcbeautify),)
 XCODEBUILD_LOG = | xcbeautify
@@ -21,7 +22,7 @@ define reuse_assets
 $(if $(ASSETS_CAR),if [ -f $(ASSETS_CAR) ]; then cp $(ASSETS_CAR) $(1)/Assets.car; else cp $(1)/Assets.car $(ASSETS_CAR); fi)
 endef
 
-XCODE_TARGETS := build_ios build_ios_ipa build_ios_jailbreak release_ios archive_ios upload_ios export_ios archive_sideload archive_jailbreak ipa tipa deb dist archive_ios_ipa archive_nightly
+XCODE_TARGETS := build_ios build_ios_ipa build_ios_jailbreak run_ios release_ios archive_ios upload_ios export_ios archive_sideload archive_jailbreak ipa tipa deb dist archive_ios_ipa archive_nightly
 
 ifeq (,$(XCODE_BUILD_LOCKED)$(findstring n,$(firstword -$(MAKEFLAGS))))
 XCODE_GOALS := $(filter $(XCODE_TARGETS),$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL)))
@@ -32,6 +33,25 @@ xcode_build:
 	lockf -k build/.xcodebuild.lock $(MAKE) XCODE_BUILD_LOCKED=1 $(XCODE_GOALS)
 else
 .NOTPARALLEL:
+
+# Xcode leaves frameworks that packages no longer embed in the app without signing them again, and iOS rejects the app.
+build_ios build_ios_ipa build_ios_jailbreak: remove_embedded_frameworks
+
+.PHONY: remove_embedded_frameworks
+remove_embedded_frameworks:
+	rm -rf $(DEBUG_PRODUCTS)/Swipterm.app/Frameworks
+
+ifdef SWIPTERMKIT
+remove_embedded_frameworks: local_workspace
+
+.PHONY: local_workspace
+local_workspace:
+	$(MAKE) -C $(SWIPTERMKIT) SDK=iphoneos
+	mkdir -p $(LOCAL_WORKSPACE)/xcshareddata/swiftpm
+	ln -sfn $(abspath $(SWIPTERMKIT)) build/SwiptermKit
+	printf '%s\n' '<Workspace version="1.0"><FileRef location="group:../Swipterm.xcodeproj"/><FileRef location="group:SwiptermKit"/></Workspace>' > $(LOCAL_WORKSPACE)/contents.xcworkspacedata
+	cp Swipterm.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved $(LOCAL_WORKSPACE)/xcshareddata/swiftpm/
+endif
 
 build_ios:
 	xcodebuild build -allowProvisioningUpdates -skipMacroValidation $(XCODEBUILD_CACHE_FLAGS) $(DEBUG_SETTINGS) $(XCODEBUILD_FLAGS) -scheme Swipterm -configuration Debug -destination 'generic/platform=iOS' $(XCODEBUILD_SUMMARY)
@@ -44,7 +64,12 @@ build_ios_ipa:
 build_ios_jailbreak:
 	xcodebuild build -skipMacroValidation $(XCODEBUILD_CACHE_FLAGS) $(DEBUG_SETTINGS) $(XCODEBUILD_FLAGS) -scheme Swipterm-Sideload -configuration Debug -destination 'generic/platform=iOS' \
 		CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO SWIPTERM_JAILBREAK_CONDITION=JAILBREAK $(XCODEBUILD_LOG)
-	go run ./internal/cmd/ci package_debug app $(DEBUG_PRODUCTS)
+	go run ./internal/cmd/ci package_debug deb $(DEBUG_PRODUCTS)
+
+run_ios: swipterm
+	go run ./internal/cmd/device check "$(or $(DEVICE),$(error DEVICE is required: name or UDID of a paired device, or user@host of a jailbroken device. SWIPTERMKIT=<path> builds with a local SwiptermKit))"
+	$(MAKE) $(if $(findstring @,$(DEVICE)),build_ios_jailbreak,build_ios)
+	go run ./internal/cmd/device run "$(DEVICE)" $(if $(findstring @,$(DEVICE)),build/Debug,$(DEBUG_PRODUCTS))
 
 release_ios: archive_ios upload_ios
 
