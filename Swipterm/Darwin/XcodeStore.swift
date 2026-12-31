@@ -2,6 +2,7 @@
     import Foundation
     import os
     import Perception
+    import SwiftUI
     import SwiptermDarwin
     import SwiptermKit
 
@@ -70,7 +71,6 @@
         private(set) var deleting: Set<DarwinXcode.ID> = []
         private(set) var preparing: XcodeInstallation.Source?
         private(set) var installationTask: OperationTask?
-        private(set) var repairFailure: (any Error)?
         private var accountNames: [String: PersonNameComponents] = [:]
         private var container: DarwinContainerRuntime? {
             didSet {
@@ -105,18 +105,8 @@
             preparing != nil || installation != nil
         }
 
-        func clearRepairFailure() {
-            repairFailure = nil
-        }
-
-        func dismissInstallationTask() {
-            guard installationTask?.state != .running else { return }
-            installationTask = nil
-        }
-
         func attach(_ runtime: any ContainerRuntime) {
             repair?.cancel()
-            repairFailure = nil
             container = runtime as? DarwinContainerRuntime
             if let container {
                 Self.logger.info("attached macOS container runtime")
@@ -138,21 +128,18 @@
             do {
                 try await container.runtime.repairXcodeComponents()
                 if !Task.isCancelled, container === self.container {
-                    repairFailure = nil
                     onComponentsDidChange?()
                 }
             } catch {
                 // An installation or a deletion that runs meanwhile installs the components itself.
                 guard !Task.isCancelled, container === self.container, !isInstalling, deleting.isEmpty else { return }
-                Self.logger.error("repairXcodeComponents failed: \(error.diagnosticMessage, privacy: .public)")
-                repairFailure = error
+                AlertState.report(String(localized: "Couldn’t Install System Components"), error: error)
             }
         }
 
         func runtimeDidStop() {
             repair?.cancel()
             repair = nil
-            repairFailure = nil
             container = nil
             installationTask?.cancel()
             installationTask = nil
@@ -372,19 +359,18 @@
 
         func launchInstallation(
             _ input: XcodeInstallation.Input,
-            services: AppServices
+            services: AppServices,
+            reportsFailure: Bool
         ) throws -> OperationTaskHandle<DarwinXcode> {
             let (targetContainer, user) = try accountContext()
             guard !isInstalling else { throw Failure.alreadyInstalling }
-            let handle = services.launchTask(
+            return services.launchTask(
                 kind: "xcode.install",
                 title: String(localized: "Installing \(input.displayName)"),
                 target: input.targetIdentifier,
                 isRetryable: true,
                 onStateChange: { [weak self] task in
-                    if task.state == .canceled, self?.installationTask?.id == task.id {
-                        self?.installationTask = nil
-                    }
+                    self?.installationDidChange(task, reportsFailure: reportsFailure)
                 }
             ) { [weak self] taskContext in
                 guard let self else { throw CancellationError() }
@@ -406,13 +392,30 @@
                     throw Failure.installationNotFound(path)
                 }
                 self.onComponentsDidChange?()
-                if self.installationTask?.id == taskContext.id {
-                    self.installationTask = nil
-                }
                 return xcode
             }
-            installationTask = handle.task
-            return handle
+        }
+
+        private func installationDidChange(_ task: OperationTask, reportsFailure: Bool) {
+            if task.state == .running {
+                installationTask = task
+                return
+            }
+            guard installationTask === task else { return }
+            guard case let .failed(_, message) = task.state, reportsFailure else {
+                installationTask = nil
+                return
+            }
+            AlertState.report(AlertState(
+                String(localized: "Couldn’t Install Xcode"),
+                errorMessage: message,
+                recoveryActions: [
+                    AlertState.Action(label: String(localized: "Retry"), role: nil) { [weak self] in
+                        if self?.installationTask === task { try? task.retry() }
+                    },
+                    AlertState.Action(label: String(localized: "Cancel"), role: .cancel, perform: task.cancel),
+                ]
+            ))
         }
 
         private func requireContainer() throws -> DarwinContainerRuntime {

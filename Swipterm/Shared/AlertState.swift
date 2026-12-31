@@ -63,9 +63,15 @@ struct AlertState {
     nonisolated static func report(_ title: String, error: any Error, context: String? = nil) {
         let message = (context.map { $0 + ": " } ?? "") + error.diagnosticMessage
         Task { @MainActor in
-            guard !pending.contains(where: { $0.title == title && $0.message == message }) else { return }
-            pending.append(AlertState(title, errorMessage: message))
-            guard pending.count == 1 else { return }
+            report(AlertState(title, errorMessage: message))
+        }
+    }
+
+    static func report(_ alert: AlertState) {
+        guard !pending.contains(where: { $0.title == alert.title && $0.message == alert.message }) else { return }
+        pending.append(alert)
+        guard pending.count == 1 else { return }
+        Task {
             while let next = pending.first {
                 if UIApplication.shared.applicationState == .background {
                     for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
@@ -79,18 +85,20 @@ struct AlertState {
                     try? await Task.sleep(seconds: 0.3)
                     continue
                 }
-                let alert = UIAlertController(title: next.title, message: next.message, preferredStyle: .alert)
-                await withCheckedContinuation { continuation in
+                let controller = UIAlertController(title: next.title, message: next.message, preferredStyle: .alert)
+                let selected = await withCheckedContinuation { continuation in
                     for action in next.actions {
-                        alert.addAction(UIAlertAction(title: action.label, style: action.role == .cancel ? .cancel : .default) { _ in
-                            action.perform()
-                            continuation.resume()
+                        controller.addAction(UIAlertAction(title: action.label, style: action.role == .cancel ? .cancel : .default) { _ in
+                            continuation.resume(returning: action)
                         })
                     }
-                    ModalPresentations.app.present(alert, from: presenter)
+                    ModalPresentations.app.present(controller, from: presenter)
                 }
-                ModalPresentations.app.didDismiss(alert)
-                pending.removeFirst()
+                ModalPresentations.app.didDismiss(controller)
+                if !selected.keepsPresented {
+                    pending.removeFirst()
+                }
+                selected.perform()
             }
         }
     }

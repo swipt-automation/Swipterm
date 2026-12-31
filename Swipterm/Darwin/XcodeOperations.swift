@@ -415,7 +415,7 @@
             }
 
             let handle = try await MainActor.run {
-                try store.launchInstallation(prepared, services: context.services)
+                try store.launchInstallation(prepared, services: context.services, reportsFailure: input.detach)
             }
             context.target("task", id: handle.id, name: prepared.displayName)
 

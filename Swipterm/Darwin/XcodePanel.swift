@@ -54,10 +54,6 @@
         @State private var deletionTarget: DarwinXcode?
         @State private var alert: AlertState?
 
-        init(store: XcodeStore, onInstall _: ((XcodeInstallation.Input) -> Void)? = nil) {
-            self.store = store
-        }
-
         var body: some View {
             WithPerceptionTracking {
                 let installed = store.installed
@@ -70,15 +66,10 @@
                 let latest = releases?.first { $0.channel == .release }
                 NavigationStackCompat(path: $path) {
                     Form {
-                        if let installationTask {
+                        if installationTask != nil {
                             Section {
                                 NavigationLinkCompat(value: XcodeRoute.installation, path: $path) {
-                                    XcodeInstallationRow(task: installationTask)
-                                }
-                                if installationTask.state == .running {
-                                    Button("Cancel", role: .destructive) {
-                                        installationTask.cancel()
-                                    }
+                                    Text("Installation Log")
                                 }
                             }
                         }
@@ -186,9 +177,7 @@
                                     XcodeMajorVersionView(store: store, releases: releases, major: major, onInstall: install)
                                 }
                             case .installation:
-                                if let installationTask {
-                                    XcodeInstallationConsoleView(task: installationTask)
-                                }
+                                XcodeInstallationView(task: store.installationTask)
                             }
                         }
                         .navigationBarTitleDisplayMode(.inline)
@@ -211,7 +200,8 @@
                 .sheet(item: $signInRelease) { release in
                     AppleDeveloperSignInView { prompt, _ in
                         let prepared = try await store.prepare(.release(release), authentication: .password(prompt))
-                        _ = try store.launchInstallation(prepared, services: services)
+                        _ = try store.launchInstallation(prepared, services: services, reportsFailure: true)
+                        path = [.installation]
                     }
                 }
                 .fileImporter(isPresented: $isImporting, allowedContentTypes: [UTType(filenameExtension: "xip")!]) { result in
@@ -232,30 +222,9 @@
                     }
                 }
                 .alert($alert)
-                .onChangeCompat(of: installationTask?.state) { newState in
-                    if case let .failed(_, message) = newState, let task = store.installationTask {
-                        alert = AlertState(
-                            String(localized: "Couldn’t Install Xcode"),
-                            errorMessage: message,
-                            recoveryActions: [
-                                AlertState.Action(label: String(localized: "Retry"), role: nil) {
-                                    try? task.retry()
-                                },
-                                AlertState.Action(label: String(localized: "Cancel"), role: .cancel) {
-                                    task.cancel()
-                                    store.dismissInstallationTask()
-                                },
-                            ]
-                        )
-                    }
-                }
-                .onChangeCompat(of: store.repairFailure != nil, initial: true) { hasRepairFailure in
-                    if hasRepairFailure, let failure = store.repairFailure {
-                        store.clearRepairFailure()
-                        alert = AlertState(
-                            String(localized: "Couldn’t Install System Components"),
-                            errorMessage: failure.diagnosticMessage
-                        )
+                .onChangeCompat(of: installationTask == nil) { isFinished in
+                    if isFinished, path.last == .installation {
+                        path.removeLast()
                     }
                 }
                 .onDisappear {
@@ -348,13 +317,13 @@
                                 .release(release),
                                 authentication: AppleDeveloperAuth.supportsPasskeys ? .passkey : .saved
                             )
-                            _ = try store.launchInstallation(prepared, services: services)
+                            _ = try store.launchInstallation(prepared, services: services, reportsFailure: true)
                         } catch is AppleDeveloperAuth.SignInRequired {
                             signInRelease = release
                         }
                     }
-                    if path == [.versions] || path.count > 1 {
-                        path = []
+                    if store.installationTask != nil {
+                        path = [.installation]
                     }
                 } catch is CancellationError {
                 } catch {
@@ -386,74 +355,19 @@
         }
     }
 
-    private struct XcodeInstallationRow: View {
-        let task: OperationTask
+    private struct XcodeInstallationView: View {
+        @State var task: OperationTask?
 
         var body: some View {
             WithPerceptionTracking {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        XcodeLabel(title: task.title, detail: task.step)
-                        Spacer(minLength: 0)
-                        if task.state == .running, task.progress == nil {
-                            ProgressView()
+                if let task {
+                    ConsoleView(console: task.console, isRunning: task.state == .running)
+                        .id(task.attempt)
+                        .navigationTitle(Text(verbatim: task.title))
+                        .toolbarItemCompat(isPresent: task.state == .running, placement: .navigationBarTrailing) {
+                            Button("Cancel", role: .cancel, action: task.cancel)
                         }
-                    }
-                    if let progress = task.progress, task.state == .running {
-                        ProgressView(value: progress)
-                    }
                 }
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
-    private struct XcodeInstallationConsoleView: View {
-        let task: OperationTask
-
-        @State private var text = ""
-        @State private var subscription: UUID?
-
-        var body: some View {
-            WithPerceptionTracking {
-                ScrollView {
-                    Text(verbatim: text)
-                        .font(.footnote.monospaced())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                        .padding(16)
-                }
-                .navigationTitle(Text(verbatim: task.title))
-                .toolbarItemCompat(isPresent: task.state == .running, placement: .navigationBarTrailing) {
-                    Button("Cancel", role: .destructive) {
-                        task.cancel()
-                    }
-                }
-                .onAppear {
-                    attach(to: task.console)
-                }
-                .onChangeCompat(of: task.attempt) { _ in
-                    detach()
-                    text = ""
-                    attach(to: task.console)
-                }
-                .onDisappear {
-                    detach()
-                }
-            }
-        }
-
-        private func attach(to console: ConsoleBuffer) {
-            text = ConsoleText.plain(console.chunks)
-            subscription = console.subscribe(showsProgress: false) { _ in
-                text = ConsoleText.plain(console.chunks)
-            }
-        }
-
-        private func detach() {
-            if let subscription {
-                task.console.unsubscribe(subscription)
-                self.subscription = nil
             }
         }
     }
