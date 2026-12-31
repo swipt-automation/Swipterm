@@ -423,8 +423,21 @@
             if #available(iOS 26, *) {
                 return false
             }
-            return isTraced || isCodeSigningDebugged
+            return isTraced || isCodeSigningDebugged || isJailbreakDebugged
         }
+
+        /// Dopamine's systemhook exports jbclient_platform_set_process_debugged(uint64_t pid, bool fullyDebugged), and on arm64 its csops hook hides the resulting CS_DEBUGGED.
+        private nonisolated static let isJailbreakDebugged: Bool = {
+            guard UnsandboxedPlatform.isActive,
+                  let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "jbclient_platform_set_process_debugged")
+            else { return false }
+            typealias SetProcessDebugged = @convention(c) (UInt64, Bool) -> Int32
+            let status = unsafeBitCast(symbol, to: SetProcessDebugged.self)(UInt64(getpid()), true)
+            if status != 0 {
+                logger.error("jbclient_platform_set_process_debugged returned \(status)")
+            }
+            return status == 0
+        }()
 
         /// On iOS < 26, a child calling ptrace(PT_TRACE_ME) causes XNU to mark both child and parent CS_DEBUGGED.
         nonisolated static func enableUnsandboxedJIT() {
@@ -443,7 +456,7 @@
             if #available(iOS 26, *) {
                 return
             }
-            guard !isTraced, !isCodeSigningDebugged, UnsandboxedPlatform.isActive, let executable = CommandLine.unsafeArgv[0] else {
+            guard UnsandboxedPlatform.isActive, !isDebugged, let executable = CommandLine.unsafeArgv[0] else {
                 return
             }
             var childArgument = Array(jitChildArgument.utf8CString)
