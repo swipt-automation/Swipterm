@@ -132,7 +132,6 @@ struct TerminalSessionContentView: View {
             message = "signal \(signal)"
         }
         return AlertState(String(localized: "Session Ended"), errorMessage: message, recoveryActions: [
-            retry,
             close,
             .init(label: String(localized: "View Output"), role: nil) { isViewingOutput = true },
         ])
