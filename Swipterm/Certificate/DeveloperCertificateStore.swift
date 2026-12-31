@@ -184,18 +184,5 @@
                 Trace.target("certificate", id: validated.sha1Fingerprint, name: validated.commonName)
             }
         }
-
-        func clear() throws {
-            try Trace.spanSync("DeveloperCertificateStore.clear", layer: "certificate") {
-                try AppDatabase.preferences.update(nil as DeveloperCertificate.Archive?, for: Self.preferenceKey)
-                expiration?.cancel()
-                expiration = nil
-                revision += 1
-                certificate = nil
-                hasStoredCertificate = false
-                loadError = nil
-                callbackFailure = nil
-            }
-        }
     }
 #endif

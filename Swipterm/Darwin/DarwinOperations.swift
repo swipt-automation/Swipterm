@@ -34,7 +34,6 @@
                 defaultSubcommand: "status"
             ))
             registry.register(CertificateStatusOperation.self)
-            registry.register(CertificateClearOperation.self)
             registry.register(CertificateDiscoverMacsOperation.self)
             registry.registerGroup(CLIGroupSpec(
                 path: ["certificate", "import"],
@@ -445,22 +444,6 @@
 
         static func perform(_: EmptyInput, context: OperationContext) async throws -> DeveloperCertificateStatus {
             await context.services.certificates.statusSnapshot()
-        }
-    }
-
-    nonisolated struct CertificateClearOperation: AppOperation {
-        static let id = "certificate.clear"
-        static let cli: CLICommandSpec? = CLICommandSpec(
-            path: ["certificate", "clear"],
-            aliases: ["remove", "rm", "delete"],
-            summary: "Remove the stored developer certificate"
-        )
-
-        static func perform(_: EmptyInput, context: OperationContext) async throws -> DeveloperCertificateStatus {
-            try await MainActor.run {
-                try context.services.certificates.clear()
-            }
-            return await context.services.certificates.statusSnapshot()
         }
     }
 

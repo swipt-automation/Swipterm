@@ -294,12 +294,6 @@
             "value" : "“%@” đang bận."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "「%@」已在忙碌中。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -307,6 +301,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」已在忙碌中。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "「%@」已在忙碌中。"
@@ -4020,12 +4020,6 @@
             "value" : "%@ đang được khởi tạo; hãy đợi quá trình này hoàn tất hoặc hủy trước khi chuyển đổi vùng chứa."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ 正在初始化；請等待完成或取消初始化，然後再切換容器。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -4033,6 +4027,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 正在初始化；請等待完成或取消初始化，然後再切換容器。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%@ 正在初始化；請等待完成或取消初始化，然後再切換容器。"
@@ -7787,12 +7787,6 @@
             "value" : "Đang xuất một vùng chứa."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "正在輸出容器。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -7800,6 +7794,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在輸出容器。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在輸出容器。"
@@ -8097,12 +8097,6 @@
             "value" : "Đang di chuyển một hệ thống tệp."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "正在遷移檔案系統。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8110,6 +8104,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在遷移檔案系統。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在遷移檔案系統。"
@@ -12747,12 +12747,6 @@
             "value" : "Một vùng chứa khác hiện đang được sử dụng."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "目前正在使用另一個容器。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -12760,6 +12754,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "目前正在使用另一個容器。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "目前正在使用另一個容器。"
@@ -21133,12 +21133,6 @@
             "value" : "Chọn một tệp lưu trữ cục bộ."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "請選擇本機封存檔。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21146,6 +21140,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請選擇本機封存檔。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請選擇本機封存檔。"
@@ -28271,12 +28271,6 @@
             "value" : "Tên vùng chứa phải có 1–63 ký tự gồm chữ thường, chữ số và dấu gạch nối, bắt đầu và kết thúc bằng một chữ cái hoặc chữ số."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "容器名稱須為 1 至 63 個字元，只可包含小寫字母、數字和連字號，並以字母或數字開頭和結尾。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28287,6 +28281,12 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "容器名稱須為 1 至 63 個字元，只能包含小寫字母、數字和連字號，且開頭和結尾須為字母或數字。"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "容器名稱須為 1 至 63 個字元，只可包含小寫字母、數字和連字號，並以字母或數字開頭和結尾。"
           }
         }
       }
@@ -41931,316 +41931,6 @@
         }
       }
     },
-    "Couldn’t Remove Developer Certificate" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "تعذرت إزالة شهادة المطور"
-          }
-        },
-        "bg" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Сертификатът за разработчик не можа да бъде премахнат"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ডেভেলপার সার্টিফিকেট সরানো যায়নি"
-          }
-        },
-        "ca" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "No s’ha pogut eliminar el certificat de desenvolupador"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vývojářský certifikát se nepodařilo odebrat"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Udviklercertifikatet kunne ikke fjernes"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Entwicklerzertifikat konnte nicht entfernt werden"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Δεν ήταν δυνατή η αφαίρεση του πιστοποιητικού προγραμματιστή"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "No se ha podido eliminar el certificado de desarrollador"
-          }
-        },
-        "es-419" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "No se pudo eliminar el certificado de desarrollador"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "حذف گواهی توسعه‌دهنده انجام نشد"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Kehittäjävarmenteen poistaminen epäonnistui"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Impossible de supprimer le certificat de développeur"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Impossible de supprimer le certificat de développeur"
-          }
-        },
-        "gu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ડેવલપર સર્ટિફિકેટ દૂર કરી શકાયું નહીં"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "לא ניתן היה להסיר את אישור המפתח"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "डेवलपर सर्टिफ़िकेट हटाया नहीं जा सका"
-          }
-        },
-        "hr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Certifikat razvojnog programera nije moguće ukloniti"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Nem sikerült eltávolítani a fejlesztői tanúsítványt"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tidak Dapat Menghapus Sertifikat Pengembang"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Impossibile rimuovere il certificato sviluppatore"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "デベロッパ証明書を削除できませんでした"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Әзірлеуші сертификатын жою мүмкін болмады"
-          }
-        },
-        "kn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ಡೆವಲಪರ್ ಪ್ರಮಾಣಪತ್ರ ತೆಗೆದುಹಾಕಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "개발자 인증서를 제거할 수 없음"
-          }
-        },
-        "lt" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Nepavyko pašalinti kūrėjo sertifikato"
-          }
-        },
-        "ml" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ഡെവലപ്പർ സർട്ടിഫിക്കറ്റ് നീക്കം ചെയ്യാനായില്ല"
-          }
-        },
-        "mr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "डेव्हलपर सर्टिफिकेट काढून टाकता आले नाही"
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tidak Dapat Mengeluarkan Sijil Pembangun"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Kunne ikke fjerne utviklersertifikatet"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Kon ontwikkelaarscertificaat niet verwijderen"
-          }
-        },
-        "or" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ଡେଭେଲପର୍ ସାର୍ଟିଫିକେଟ୍ ହଟାଯାଇପାରିଲା ନାହିଁ"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ਡਿਵੈਲਪਰ ਸਰਟੀਫਿਕੇਟ ਹਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Nie udało się usunąć certyfikatu programisty"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Não foi possível remover o certificado de desenvolvedor"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Não foi possível remover o certificado de programador"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Certificatul de dezvoltator nu a putut fi eliminat"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Не удалось удалить сертификат разработчика"
-          }
-        },
-        "sk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vývojársky certifikát sa nepodarilo odstrániť"
-          }
-        },
-        "sl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Potrdila razvijalca ni bilo mogoče odstraniti"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Det gick inte att ta bort utvecklarcertifikatet"
-          }
-        },
-        "ta" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "டெவலப்பர் சான்றிதழை அகற்ற முடியவில்லை"
-          }
-        },
-        "te" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "డెవలపర్ సర్టిఫికెట్‌ను తీసివేయడం సాధ్యపడలేదు"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ไม่สามารถเอาใบรับรองนักพัฒนาออกได้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Geliştirici Sertifikası Kaldırılamadı"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Не вдалося вилучити сертифікат розробника"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ڈیولپر سرٹیفکیٹ ہٹایا نہیں جا سکا"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Không thể xóa chứng nhận nhà phát triển"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "無法移除開發者證書"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "无法移除开发者证书"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "無法移除開發者憑證"
-          }
-        }
-      }
-    },
     "Couldn’t Remove Server" : {
       "localizations" : {
         "ar" : {
@@ -42841,12 +42531,6 @@
             "value" : "Không thể khởi động lại vùng chứa"
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "無法重新啟動容器"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -42854,6 +42538,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法重新啟動容器"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "無法重新啟動容器"
@@ -64235,12 +63925,6 @@
             "value" : "Đang xuất %@"
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "正在輸出 %@"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -64248,6 +63932,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在輸出 %@"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在輸出 %@"
@@ -74174,12 +73864,6 @@
             "value" : "Nhập vùng chứa"
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "輸入容器"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -74187,6 +73871,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "輸入容器"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "輸入容器"
@@ -108289,12 +107979,6 @@
             "value" : "Trên %@, hãy tin cậy máy Mac này để bắt đầu phát triển."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "請在 %@ 上信任此 Mac 以開始開發。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -108302,6 +107986,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在 %@ 上信任此 Mac 以開始開發。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請在 %@ 上信任此 Mac 以開始開發。"
@@ -121337,316 +121027,6 @@
         }
       }
     },
-    "Remove Developer Certificate?" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "إزالة شهادة المطور؟"
-          }
-        },
-        "bg" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Да се премахне ли сертификатът за разработчик?"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ডেভেলপার সার্টিফিকেট অপসারণ করবেন?"
-          }
-        },
-        "ca" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vols eliminar el certificat de desenvolupador?"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Odstranit vývojářský certifikát?"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Fjern udviklercertifikat?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Entwicklerzertifikat entfernen?"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Αφαίρεση πιστοποιητικού προγραμματιστή;"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "¿Eliminar el certificado de desarrollador?"
-          }
-        },
-        "es-419" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "¿Eliminar el certificado de desarrollador?"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "گواهی توسعه‌دهنده حذف شود؟"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Poistetaanko kehittäjävarmenne?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Supprimer le certificat de développeur ?"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Supprimer le certificat de développeur?"
-          }
-        },
-        "gu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ડેવલપર સર્ટિફિકેટને દૂર કરીએ?"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "להסיר את אישור המפתח?"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "डेवलपर सर्टिफ़िकेट हटाएँ?"
-          }
-        },
-        "hr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ukloniti certifikat razvojnog programera?"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Eltávolítja a fejlesztői tanúsítványt?"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Hapus Sertifikat Pengembang?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vuoi rimuovere il certificato sviluppatore?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "デベロッパ証明書を削除しますか?"
-          }
-        },
-        "kk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Әзірлеуші сертификатын жою керек пе?"
-          }
-        },
-        "kn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ಡೆವಲಪರ್ ಪ್ರಮಾಣಪತ್ರವನ್ನು ತೆಗೆದುಹಾಕಬೇಕೆ?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "개발자 인증서를 제거하겠습니까?"
-          }
-        },
-        "lt" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Šalinti kūrėjo sertifikatą?"
-          }
-        },
-        "ml" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ഡെവലപ്പർ സർട്ടിഫിക്കറ്റ് നീക്കം ചെയ്യണോ?"
-          }
-        },
-        "mr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "डेव्हलपर सर्टिफिकेट काढून टाकायचे का?"
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Keluarkan Sijil Pembangun?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vil du fjerne utviklersertifikatet?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ontwikkelaarscertificaat verwijderen?"
-          }
-        },
-        "or" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ଡେଭେଲପର୍ ସାର୍ଟିଫିକେଟ୍ କାଢ଼ିଦେବେ?"
-          }
-        },
-        "pa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ਕੀ ਡਿਵੈਲਪਰ ਸਰਟੀਫਿਕੇਟ ਨੂੰ ਹਟਾਉਣਾ ਹੈ?"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Usunąć certyfikat programisty?"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Remover o certificado de desenvolvedor?"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Remover o certificado de programador?"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Doriți să eliminați certificatul de dezvoltator?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Удалить сертификат разработчика?"
-          }
-        },
-        "sk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Odstrániť vývojársky certifikát?"
-          }
-        },
-        "sl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Želite odstraniti potrdilo razvijalca?"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vill du ta bort utvecklarcertifikatet?"
-          }
-        },
-        "ta" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "டெவலப்பர் சான்றிதழை அகற்றவா?"
-          }
-        },
-        "te" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "డెవలపర్ సర్టిఫికెట్‌ను తీసివేయాలా?"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "เอาใบรับรองนักพัฒนาออกหรือไม่"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Geliştirici sertifikası kaldırılsın mı?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Вилучити сертифікат розробника?"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ڈیولپر سرٹیفکیٹ ہٹائیں؟"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Xóa chứng nhận nhà phát triển?"
-          }
-        },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "要移除開發者證書嗎？"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "移除开发者证书？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "要移除開發者憑證嗎？"
-          }
-        }
-      }
-    },
     "Required" : {
       "localizations" : {
         "ar" : {
@@ -126280,12 +125660,6 @@
             "value" : "Chọn một phiên bản của bản phân phối."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "請選擇發行版的版本。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -126293,6 +125667,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請選擇發行版的版本。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請選擇發行版的版本。"
@@ -131550,12 +130930,6 @@
             "value" : "Đăng nhập để tải về Xcode %@."
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "請登入以下載 Xcode %@。"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -131563,6 +130937,12 @@
           }
         },
         "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請登入以下載 Xcode %@。"
+          }
+        },
+        "zh-HK" : {
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請登入以下載 Xcode %@。"

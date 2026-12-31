@@ -25,11 +25,8 @@
 
     struct DeveloperCertificateView: View {
         @Environment(DeveloperCertificateStore.self) private var store
-        @Environment(\.appServices) private var services
 
         @State private var isReimporting = false
-        @State private var confirmingClear = false
-        @State private var alert: AlertState?
 
         var body: some View {
             WithPerceptionTracking {
@@ -42,37 +39,12 @@
                                 Text("Reimport…")
                                     .frame(maxWidth: .infinity)
                             }
-                            Button(role: .destructive) {
-                                confirmingClear = true
-                            } label: {
-                                Text("Remove")
-                                    .frame(maxWidth: .infinity)
-                            }
                         }
                         .navigationDestinationCompat(isPresented: $isReimporting) {
                             DeveloperCertificateSetupView {
                                 isReimporting = false
                             }
                         }
-                        .confirmationDialog(
-                            "Remove Developer Certificate?",
-                            isPresented: $confirmingClear,
-                            titleVisibility: .visible
-                        ) {
-                            Button("Remove", role: .destructive) {
-                                Task {
-                                    do {
-                                        _ = try await services.perform(CertificateClearOperation.self)
-                                    } catch {
-                                        alert = AlertState(
-                                            String(localized: "Couldn’t Remove Developer Certificate"),
-                                            errorMessage: error.diagnosticMessage
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        .alert($alert)
                     } else {
                         DeveloperCertificateSetupView()
                     }
