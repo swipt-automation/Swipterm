@@ -57,12 +57,10 @@
             guard DeveloperCertificateStore.shared.isConfigured else { throw DarwinExtensionError.missingCertificate }
         }
 
-        func makeWorkers() async throws -> DarwinWorkers {
+        func makeWorkers() throws -> DarwinWorkers {
             if let configurationFailure { throw configurationFailure }
-            let signer = try await DeveloperCertificateStore.shared.requireSigner()
             return DarwinWorkers(
                 launcher: launcher!,
-                signer: signer,
                 jit: ExtensionJIT.shared,
                 jitHistory: Self.caches.appendingPathComponent("DarwinJITHistory")
             )

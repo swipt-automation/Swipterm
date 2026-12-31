@@ -108,8 +108,12 @@
             failureHandler: @escaping @Sendable (any Error) -> Void = { _ in }
         ) async throws -> DarwinContainerRuntime {
             UnsandboxedPlatform.removeMemoryLimit()
-            let workers = try await extensions?.makeWorkers()
-            let signer = try await adhocSigner?.get()
+            let workers = try extensions?.makeWorkers()
+            let signer = if let adhocSigner {
+                try await adhocSigner.get()
+            } else {
+                try await DeveloperCertificateStore.shared.requireSigner()
+            }
             try await previousRuns.remove()
             try Task.checkCancellation()
             let network = ContainerNetwork()
@@ -118,8 +122,8 @@
                     data: volume,
                     run: runs.appendingPathComponent(volume.lastPathComponent, isDirectory: true),
                     hostname: hostname,
-                    workers: workers,
                     signer: signer,
+                    workers: workers,
                     systemImage: systemImage,
                     listenersHandler: { network.setListeners($0.map(DevicePortListener.init)) },
                     failureHandler: failureHandler
