@@ -11,6 +11,7 @@
 
         let extensions: DarwinExtensionBackend?
         let storage: MacOSStorage
+        private let adhocSigner: AdHocSigner?
         private let runs: URL
         private let previousRuns: PreviousRuns
         private let systemImage: URL
@@ -22,10 +23,14 @@
             if UnsandboxedPlatform.isActive {
                 guard DarwinRuntime.isSupported else { return nil }
                 extensions = nil
+                let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("DarwinSignedCache", isDirectory: true)
+                adhocSigner = AdHocSigner(identifier: Bundle.main.bundleIdentifier!, directory: cache)
                 storage = .unrestricted
             } else {
                 guard DarwinExtensionLauncher.isSupported else { return nil }
                 extensions = DarwinExtensionBackend()
+                adhocSigner = nil
                 if let shared = AppSigning.appGroup?.containerURL {
                     storage = .shared(shared)
                     applicationSupport = shared.appendingPathComponent("Library/Application Support", isDirectory: true)
@@ -104,6 +109,7 @@
         ) async throws -> DarwinContainerRuntime {
             UnsandboxedPlatform.removeMemoryLimit()
             let workers = try await extensions?.makeWorkers()
+            let signer = try await adhocSigner?.get()
             try await previousRuns.remove()
             try Task.checkCancellation()
             let network = ContainerNetwork()
@@ -113,6 +119,7 @@
                     run: runs.appendingPathComponent(volume.lastPathComponent, isDirectory: true),
                     hostname: hostname,
                     workers: workers,
+                    signer: signer,
                     systemImage: systemImage,
                     listenersHandler: { network.setListeners($0.map(DevicePortListener.init)) },
                     failureHandler: failureHandler
@@ -141,6 +148,26 @@
                 administrator: true,
                 systemImage: systemImage
             )
+        }
+
+        private actor AdHocSigner {
+            private let identifier: String
+            private let directory: URL
+            private var signer: DarwinSigner?
+
+            init(identifier: String, directory: URL) {
+                self.identifier = identifier
+                self.directory = directory
+            }
+
+            func get() throws -> DarwinSigner {
+                if let signer {
+                    return signer
+                }
+                let created = try DarwinSigner(identifier: identifier, directory: directory, capacity: 4 << 30)
+                signer = created
+                return created
+            }
         }
 
         private actor PreviousRuns {
