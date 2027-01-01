@@ -75,7 +75,7 @@
     #else
         nonisolated enum DarwinExtensionBackend {
             static var caches: URL {
-                AppDatabase.dataDirectory.appendingPathComponent("Caches", isDirectory: true)
+                URL.swiptermTemporaryDirectory
             }
 
             var configurationFailure: DarwinExtensionError? {

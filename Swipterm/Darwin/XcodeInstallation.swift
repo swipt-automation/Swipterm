@@ -113,9 +113,13 @@
         }
 
         private static func archiveURL(for release: XcodeRelease) throws -> URL {
-            let directory = try FileManager.default
-                .url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-                .appendingPathComponent("\(Bundle.main.bundleIdentifier!)/Xcode", isDirectory: true)
+            #if os(macOS)
+                let directory = DarwinExtensionBackend.caches.appendingPathComponent("Xcode", isDirectory: true)
+            #else
+                let directory = try FileManager.default
+                    .url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                    .appendingPathComponent("\(Bundle.main.bundleIdentifier!)/Xcode", isDirectory: true)
+            #endif
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             return directory.appendingPathComponent(release.archiveURL.lastPathComponent)
         }

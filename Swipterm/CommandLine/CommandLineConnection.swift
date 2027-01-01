@@ -2,6 +2,12 @@
     import Darwin
     import Foundation
 
+    #if os(macOS)
+        nonisolated extension URL {
+            static let swiptermTemporaryDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("Swipterm", isDirectory: true)
+        }
+    #endif
+
     nonisolated struct CommandLineRequest: Codable {
         let arguments: [String]
         let environment: [String: String]
@@ -14,7 +20,7 @@
                 if let path = ProcessInfo.processInfo.environment["SWIPTERM_SOCKET"], !path.isEmpty {
                     return path
                 }
-                return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Swipterm/swipterm.sock").path
+                return URL.swiptermTemporaryDirectory.appendingPathComponent("swipterm.sock").path
             }()
         #else
             static let bundleIdentifier: String = {

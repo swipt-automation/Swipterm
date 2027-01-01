@@ -125,8 +125,10 @@
         ) async throws -> DarwinContainerRuntime {
             UnsandboxedPlatform.removeMemoryLimit()
             #if os(macOS)
+                let cache = DarwinExtensionBackend.caches
                 let workers = try backend == .worker ? DarwinWorkers(launcher: MacOSDarwinWorkerLauncher(), jit: nil) : nil
             #else
+                let cache = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
                 let workers = try extensions?.makeWorkers()
             #endif
             let signer = if let adhocSigner {
@@ -141,6 +143,7 @@
                 let runtime = try await DarwinRuntime(DarwinRuntime.Configuration(
                     data: volume,
                     run: runs.appendingPathComponent(volume.lastPathComponent, isDirectory: true),
+                    cache: cache,
                     hostname: hostname,
                     signer: signer,
                     workers: workers,
