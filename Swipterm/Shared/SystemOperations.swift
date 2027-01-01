@@ -8,6 +8,18 @@ nonisolated enum SystemOperations {
         MountOperations.registerAll(on: registry)
         FileOperations.registerAll(on: registry)
         AppearanceOperations.registerAll(on: registry)
+        registry.register(FontBootstrapOperation.self, cli: CLICommandSpec(
+            path: ["font", "reload"],
+            summary: "Load imported fonts that are not loaded yet"
+        ))
+        registry.register(USBLoadDevicesOperation.self, cli: CLICommandSpec(
+            path: ["usb", "reload"],
+            summary: "Reload remembered USB devices and attach them"
+        ))
+        registry.register(USBMarkSeenOperation.self, cli: CLICommandSpec(
+            path: ["usb", "mark-seen"],
+            summary: "Mark new USB devices as seen"
+        ))
 
         #if DEBUG || SIDELOAD
             if UnsandboxedPlatform.isActive {
@@ -33,7 +45,7 @@ nonisolated enum SystemOperations {
         registry.register(PowerResetOperation.self)
 
         registry.register(LocationOperation.self)
-        #if !DEBUG && !SIDELOAD
+        #if os(iOS) && !DEBUG && !SIDELOAD
             registry.register(CaffeinateOperation.self)
         #endif
         registry.register(ReclaimOperation.self)
@@ -696,71 +708,77 @@ nonisolated struct LocationOperation: AppOperation {
         return Input(watch: parsed.flag("watch"), accuracy: accuracy)
     }
 
-    private final class StreamLeaseBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var leaseID: UUID?
-        private var terminated = false
+    #if os(iOS)
+        private final class StreamLeaseBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var leaseID: UUID?
+            private var terminated = false
 
-        func attach(_ id: UUID) -> Bool {
-            lock.withLock {
-                guard !terminated else { return false }
-                leaseID = id
-                return true
+            func attach(_ id: UUID) -> Bool {
+                lock.withLock {
+                    guard !terminated else { return false }
+                    leaseID = id
+                    return true
+                }
+            }
+
+            func terminate() -> UUID? {
+                lock.withLock {
+                    terminated = true
+                    let id = leaseID
+                    leaseID = nil
+                    return id
+                }
             }
         }
 
-        func terminate() -> UUID? {
-            lock.withLock {
-                terminated = true
-                let id = leaseID
-                leaseID = nil
-                return id
+        static func perform(_ input: Input, context: OperationContext) async throws -> Output {
+            let hostLocation = context.services.location
+            try await hostLocation.prepareAccess(accuracy: input.accuracy)
+            if !input.watch {
+                let (fix, auth) = try await hostLocation.nextLocation(accuracy: input.accuracy)
+                return .single(LocationReading(fix, accuracyAuthorization: auth))
             }
-        }
-    }
 
-    static func perform(_ input: Input, context: OperationContext) async throws -> Output {
-        let hostLocation = context.services.location
-        try await hostLocation.prepareAccess(accuracy: input.accuracy)
-        if !input.watch {
-            let (fix, auth) = try await hostLocation.nextLocation(accuracy: input.accuracy)
-            return .single(LocationReading(fix, accuracyAuthorization: auth))
-        }
-
-        let stream = AsyncThrowingStream<(CLLocation, CLAccuracyAuthorization), any Error> { continuation in
-            let state = StreamLeaseBox()
-            continuation.onTermination = { _ in
-                if let leaseID = state.terminate() {
-                    Task { @MainActor in
+            let stream = AsyncThrowingStream<(CLLocation, CLAccuracyAuthorization), any Error> { continuation in
+                let state = StreamLeaseBox()
+                continuation.onTermination = { _ in
+                    if let leaseID = state.terminate() {
+                        Task { @MainActor in
+                            hostLocation.removeLease(leaseID)
+                        }
+                    }
+                }
+                Task { @MainActor in
+                    let leaseID = hostLocation.addLease(accuracy: input.accuracy) { result in
+                        switch result {
+                        case let .success(value):
+                            continuation.yield(value)
+                        case let .failure(error):
+                            continuation.finish(throwing: error)
+                        }
+                    }
+                    if !state.attach(leaseID) {
                         hostLocation.removeLease(leaseID)
                     }
                 }
             }
-            Task { @MainActor in
-                let leaseID = hostLocation.addLease(accuracy: input.accuracy) { result in
-                    switch result {
-                    case let .success(value):
-                        continuation.yield(value)
-                    case let .failure(error):
-                        continuation.finish(throwing: error)
-                    }
-                }
-                if !state.attach(leaseID) {
-                    hostLocation.removeLease(leaseID)
-                }
-            }
-        }
 
-        for try await (fix, auth) in stream {
-            try Task.checkCancellation()
-            let reading = LocationReading(fix, accuracyAuthorization: auth)
-            try await context.emit(reading, text: reading.formattedLine)
+            for try await (fix, auth) in stream {
+                try Task.checkCancellation()
+                let reading = LocationReading(fix, accuracyAuthorization: auth)
+                try await context.emit(reading, text: reading.formattedLine)
+            }
+            return .streamed
         }
-        return .streamed
-    }
+    #else
+        static func perform(_: Input, context _: OperationContext) async throws -> Output {
+            throw OperationError(.unsupportedPlatform, "location is not supported on this host")
+        }
+    #endif
 }
 
-#if !DEBUG && !SIDELOAD
+#if os(iOS) && !DEBUG && !SIDELOAD
     nonisolated struct CaffeinateOperation: AppOperation {
         static let id = "system.caffeinate"
 

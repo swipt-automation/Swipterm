@@ -1,6 +1,8 @@
 import Foundation
-import SwiftUI
 import SwiptermSupport
+#if os(iOS)
+    import SwiftUI
+#endif
 
 nonisolated enum TerminalOperations {
     static func registerAll(on registry: OperationRegistry) {
@@ -462,9 +464,13 @@ nonisolated struct TabMoveOperation: AppOperation {
             case let .moveBefore(ids, before):
                 manager.moveSessions(ids, before: before)
             case let .moveOnto(ids, target):
-                withAnimation {
-                    _ = manager.moveSessions(ids, onto: target)
-                }
+                #if os(iOS)
+                    withAnimation {
+                        _ = manager.moveSessions(ids, onto: target)
+                    }
+                #else
+                    manager.moveSessions(ids, onto: target)
+                #endif
             }
             return manager.sessionSnapshots()
         }

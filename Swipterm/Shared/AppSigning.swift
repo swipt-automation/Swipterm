@@ -20,44 +20,50 @@
             return result
         }()
 
-        static let workerURL = Bundle.main.builtInPlugInsURL?.appendingPathComponent("DarwinWorker.appex")
+        #if os(iOS)
+            static let workerURL = Bundle.main.builtInPlugInsURL?.appendingPathComponent("DarwinWorker.appex")
 
-        static let appGroups = AppEntitlements.value(for: appGroupsEntitlement) as? [String] ?? []
+            static let appGroups = AppEntitlements.value(for: appGroupsEntitlement) as? [String] ?? []
 
-        static let workerAppGroups = workerURL.flatMap { Bundle(url: $0)?.executableURL }
-            .flatMap(readEntitlements)?[appGroupsEntitlement] as? [String] ?? []
+            static let workerAppGroups = workerURL.flatMap { Bundle(url: $0)?.executableURL }
+                .flatMap(readEntitlements)?[appGroupsEntitlement] as? [String] ?? []
 
-        /// The App Group that keeps the macOS containers.
-        static let appGroup: (identifier: String, containerURL: URL)? = {
-            let accessible = appGroups.compactMap { identifier in
-                FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier).map { (identifier: identifier, containerURL: $0) }
-            }
-            let shared = accessible.filter { workerAppGroups.contains($0.identifier) }
-            let candidates = shared.isEmpty ? accessible : shared
-            let defaults = [baseAppGroupIdentifier, teamIdentifier.map { "\(baseAppGroupIdentifier).\($0)" }]
-            let ordered = candidates.filter { defaults.contains($0.identifier) } + candidates.filter { !defaults.contains($0.identifier) }
-            return ordered.first { MacOSStorage.hasContainers(in: $0.containerURL) } ?? ordered.first
-        }()
+            /// The App Group that keeps the macOS containers.
+            static let appGroup: (identifier: String, containerURL: URL)? = {
+                let accessible = appGroups.compactMap { identifier in
+                    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier).map { (identifier: identifier, containerURL: $0) }
+                }
+                let shared = accessible.filter { workerAppGroups.contains($0.identifier) }
+                let candidates = shared.isEmpty ? accessible : shared
+                let defaults = [baseAppGroupIdentifier, teamIdentifier.map { "\(baseAppGroupIdentifier).\($0)" }]
+                let ordered = candidates.filter { defaults.contains($0.identifier) } + candidates.filter { !defaults.contains($0.identifier) }
+                return ordered.first { MacOSStorage.hasContainers(in: $0.containerURL) } ?? ordered.first
+            }()
 
-        private static let baseAppGroupIdentifier = "group.io.nekohasekai.swipterm"
-        private static let appGroupsEntitlement = "com.apple.security.application-groups"
+            private static let baseAppGroupIdentifier = "group.io.nekohasekai.swipterm"
+            private static let appGroupsEntitlement = "com.apple.security.application-groups"
+        #endif
 
         private static let embeddedProfile: (teamIdentifier: String?, certificates: [Data]) = {
-            guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-                  let data = try? Data(contentsOf: url),
-                  let start = data.range(of: Data("<?xml".utf8)),
-                  let end = data.range(of: Data("</plist>".utf8), in: start.upperBound ..< data.endIndex),
-                  let plist = try? PropertyListSerialization.propertyList(
-                      from: data[start.lowerBound ..< end.upperBound],
-                      format: nil
-                  ) as? [String: Any]
-            else {
+            #if os(iOS)
+                guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+                      let data = try? Data(contentsOf: url),
+                      let start = data.range(of: Data("<?xml".utf8)),
+                      let end = data.range(of: Data("</plist>".utf8), in: start.upperBound ..< data.endIndex),
+                      let plist = try? PropertyListSerialization.propertyList(
+                          from: data[start.lowerBound ..< end.upperBound],
+                          format: nil
+                      ) as? [String: Any]
+                else {
+                    return (nil, [])
+                }
+                return (
+                    (plist["TeamIdentifier"] as? [String])?.first,
+                    plist["DeveloperCertificates"] as? [Data] ?? []
+                )
+            #else
                 return (nil, [])
-            }
-            return (
-                (plist["TeamIdentifier"] as? [String])?.first,
-                plist["DeveloperCertificates"] as? [Data] ?? []
-            )
+            #endif
         }()
 
         private static var profileTeamIdentifier: String? {
@@ -65,7 +71,12 @@
         }
 
         private static var entitledTeamIdentifier: String? {
-            guard let applicationIdentifier = AppEntitlements.value(for: "application-identifier") as? String,
+            #if os(macOS)
+                let entitlement = "com.apple.application-identifier"
+            #else
+                let entitlement = "application-identifier"
+            #endif
+            guard let applicationIdentifier = AppEntitlements.value(for: entitlement) as? String,
                   let suffix = Bundle.main.bundleIdentifier.map({ ".\($0)" }),
                   applicationIdentifier.hasSuffix(suffix)
             else {
@@ -83,10 +94,12 @@
             return extractLeafCertificateSHA1(fromCMS: cms)
         }
 
-        private static func readEntitlements(from url: URL) -> [String: Any]? {
-            guard let entitlements = readCodeSignatureBlob(from: url, slot: 5, magic: 0xFADE_7171) else { return nil }
-            return try? PropertyListSerialization.propertyList(from: entitlements, format: nil) as? [String: Any]
-        }
+        #if os(iOS)
+            private static func readEntitlements(from url: URL) -> [String: Any]? {
+                guard let entitlements = readCodeSignatureBlob(from: url, slot: 5, magic: 0xFADE_7171) else { return nil }
+                return try? PropertyListSerialization.propertyList(from: entitlements, format: nil) as? [String: Any]
+            }
+        #endif
 
         private static func readCodeSignatureBlob(from url: URL, slot: UInt32, magic blobMagic: UInt32) -> Data? {
             guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }

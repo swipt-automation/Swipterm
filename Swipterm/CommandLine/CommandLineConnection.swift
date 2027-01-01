@@ -1,4 +1,4 @@
-#if JAILBREAK
+#if JAILBREAK || os(macOS)
     import Darwin
     import Foundation
 
@@ -9,14 +9,30 @@
     }
 
     nonisolated enum CommandLineConnection {
-        static let bundleIdentifier: String = {
-            let executable = URL(fileURLWithPath: Bundle.main.executablePath!).resolvingSymlinksInPath()
-            return Bundle(url: executable.deletingLastPathComponent())!.bundleIdentifier!
-        }()
+        #if os(macOS)
+            static let path: String = {
+                if let path = ProcessInfo.processInfo.environment["SWIPTERM_SOCKET"], !path.isEmpty {
+                    return path
+                }
+                return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Swipterm/swipterm.sock").path
+            }()
+        #else
+            static let bundleIdentifier: String = {
+                let executable = URL(fileURLWithPath: Bundle.main.executablePath!).resolvingSymlinksInPath()
+                return Bundle(url: executable.deletingLastPathComponent())!.bundleIdentifier!
+            }()
 
-        private static let path = "/var/mobile/Library/Caches/\(bundleIdentifier).sock"
+            private static let path = "/var/mobile/Library/Caches/\(bundleIdentifier).sock"
+        #endif
 
         static func listen() throws -> Int32 {
+            #if os(macOS)
+                try createDirectory()
+                if let connection = try? connect() {
+                    close(connection)
+                    throw POSIXError(EADDRINUSE, operation: "listen", path: path)
+                }
+            #endif
             guard unlink(path) == 0 || errno == ENOENT else { throw POSIXError(errno, operation: "unlink", path: path) }
             return try open { descriptor, address, length in
                 guard bind(descriptor, address, length) == 0 else { throw POSIXError(errno, operation: "bind", path: path) }
@@ -30,6 +46,12 @@
             }
         }
 
+        #if os(macOS)
+            static func createDirectory() throws {
+                try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+            }
+        #endif
+
         private static func open(_ body: (Int32, UnsafePointer<sockaddr>, socklen_t) throws -> Void) throws -> Int32 {
             let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
             guard descriptor >= 0 else { throw POSIXError(errno, operation: "socket(AF_UNIX, SOCK_STREAM)") }
@@ -37,6 +59,11 @@
                 try configure(descriptor)
                 var address = sockaddr_un()
                 address.sun_family = sa_family_t(AF_UNIX)
+                #if os(macOS)
+                    guard path.utf8.count < MemoryLayout.size(ofValue: address.sun_path) else {
+                        throw POSIXError(ENAMETOOLONG, operation: "socket", path: path)
+                    }
+                #endif
                 withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
                 try withUnsafePointer(to: &address) { pointer in
                     try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {

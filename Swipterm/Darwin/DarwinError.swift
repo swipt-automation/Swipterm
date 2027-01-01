@@ -1,8 +1,10 @@
 #if DEBUG || SIDELOAD
     import Foundation
-    import SwipDebugKit
     import SwiptermDarwin
     import SwiptermKit
+    #if os(iOS)
+        import SwipDebugKit
+    #endif
 
     nonisolated struct DarwinError: OperationFailure {
         enum Code: String, Codable, Sendable {
@@ -101,26 +103,28 @@
         }
     }
 
-    nonisolated extension SwipDebugError: OperationFailure {
-        var errorCode: String {
-            switch self {
-            case .notInstalled: "swipdebug.not_installed"
-            case .notRunning: "swipdebug.not_running"
-            case .openFailed: "swipdebug.open_failed"
-            case .localNetworkDenied: "local_network_denied"
-            case .unverifiable: "swipdebug.unverifiable"
-            case .notAuthorized: "swipdebug.not_authorized"
-            case .denied: "swipdebug.denied"
-            case .canceled: "canceled"
-            case .connectionLost: "swipdebug.connection_lost"
-            case .serviceNotFound: "swipdebug.service_not_found"
-            case .busy: "swipdebug.busy"
-            case .notReady: "swipdebug.not_ready"
-            case .scriptFailed: "swipdebug.script_failed"
-            case .unavailable: "swipdebug.unavailable"
+    #if os(iOS)
+        nonisolated extension SwipDebugError: OperationFailure {
+            var errorCode: String {
+                switch self {
+                case .notInstalled: "swipdebug.not_installed"
+                case .notRunning: "swipdebug.not_running"
+                case .openFailed: "swipdebug.open_failed"
+                case .localNetworkDenied: "local_network_denied"
+                case .unverifiable: "swipdebug.unverifiable"
+                case .notAuthorized: "swipdebug.not_authorized"
+                case .denied: "swipdebug.denied"
+                case .canceled: "canceled"
+                case .connectionLost: "swipdebug.connection_lost"
+                case .serviceNotFound: "swipdebug.service_not_found"
+                case .busy: "swipdebug.busy"
+                case .notReady: "swipdebug.not_ready"
+                case .scriptFailed: "swipdebug.script_failed"
+                case .unavailable: "swipdebug.unavailable"
+                }
             }
         }
-    }
+    #endif
 
     nonisolated struct XcodeProvisioningProfile: Codable, Hashable, Identifiable, Sendable {
         let uuid: String

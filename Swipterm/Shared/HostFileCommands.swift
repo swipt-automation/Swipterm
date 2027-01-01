@@ -1,315 +1,319 @@
 import Darwin
 import Foundation
-import ObjectiveC
-import PhotosUI
-import QuickLook
 import SwiptermKit
-import UIKit
 import UniformTypeIdentifiers
+#if os(iOS)
+    import ObjectiveC
+    import PhotosUI
+    import QuickLook
+    import UIKit
+#endif
 
 nonisolated enum ShareItem: Sendable {
     case file(URL)
     case url(URL)
 }
 
-nonisolated enum DocumentPickerMode: Sendable {
-    case export([URL])
-    case openFiles(allowsMultiple: Bool, contentTypes: [UTType] = [.item])
-    case openFolder
-}
-
 nonisolated struct PickedPhotoProvider: @unchecked Sendable {
     let provider: NSItemProvider
 }
 
-@MainActor
-enum HostModalPresenter {
-    private static var associatedCoordinatorKey: UInt8 = 0
-
-    static func topViewController() throws -> UIViewController {
-        guard UIApplication.shared.applicationState != .background else {
-            throw OperationError(.missingPrecondition, "Swipterm is in the background")
-        }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
-        guard var controller = window?.rootViewController else {
-            throw OperationError(.missingPrecondition, "no active window")
-        }
-        while let presented = controller.presentedViewController, !presented.isBeingDismissed {
-            controller = presented
-        }
-        return controller
+#if os(iOS)
+    nonisolated enum DocumentPickerMode: Sendable {
+        case export([URL])
+        case openFiles(allowsMultiple: Bool, contentTypes: [UTType] = [.item])
+        case openFolder
     }
 
-    static func share(_ items: [ShareItem]) async throws {
-        let presenter = try topViewController()
-        presenter.view.endEditing(true)
-        let activityItems: [Any] = items.map { item in
-            switch item {
-            case let .file(url), let .url(url):
-                url
+    @MainActor
+    enum HostModalPresenter {
+        private static var associatedCoordinatorKey: UInt8 = 0
+
+        static func topViewController() throws -> UIViewController {
+            guard UIApplication.shared.applicationState != .background else {
+                throw OperationError(.missingPrecondition, "Swipterm is in the background")
+            }
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+            let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first
+            guard var controller = window?.rootViewController else {
+                throw OperationError(.missingPrecondition, "no active window")
+            }
+            while let presented = controller.presentedViewController, !presented.isBeingDismissed {
+                controller = presented
+            }
+            return controller
+        }
+
+        static func share(_ items: [ShareItem]) async throws {
+            let presenter = try topViewController()
+            presenter.view.endEditing(true)
+            let activityItems: [Any] = items.map { item in
+                switch item {
+                case let .file(url), let .url(url):
+                    url
+                }
+            }
+            let activity = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+            if let popover = activity.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            let state = ModalContinuation<(any Error)?>()
+            activity.completionWithItemsHandler = { _, _, _, error in
+                MainActor.assumeIsolated {
+                    state.finish(error)
+                }
+            }
+            let dismissal = DismissalCoordinator {
+                state.finish(nil)
+            }
+            objc_setAssociatedObject(activity, &associatedCoordinatorKey, dismissal, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            activity.presentationController?.delegate = dismissal
+            defer { ModalPresentations.app.didDismiss(activity) }
+            let error = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    state.attach(continuation)
+                    ModalPresentations.app.present(activity, from: presenter)
+                }
+            } onCancel: {
+                Task { @MainActor in
+                    activity.presentingViewController?.dismiss(animated: true)
+                    state.finish(CancellationError())
+                }
+            }
+            if let error {
+                throw error
             }
         }
-        let activity = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
-        if let popover = activity.popoverPresentationController {
-            popover.sourceView = presenter.view
-            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
-            popover.permittedArrowDirections = []
+
+        static func presentDocumentPicker(_ mode: DocumentPickerMode) async throws -> [URL]? {
+            let presenter = try topViewController()
+            presenter.view.endEditing(true)
+            let picker: UIDocumentPickerViewController
+            switch mode {
+            case let .export(urls):
+                picker = UIDocumentPickerViewController(forExporting: urls, asCopy: true)
+            case let .openFiles(allowsMultiple, contentTypes):
+                picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes)
+                picker.allowsMultipleSelection = allowsMultiple
+            case .openFolder:
+                picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+            }
+            let state = ModalContinuation<Result<[URL]?, any Error>>()
+            let coordinator = DocumentPickerCoordinator { urls in
+                state.finish(.success(urls))
+            }
+            objc_setAssociatedObject(picker, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            picker.delegate = coordinator
+            picker.presentationController?.delegate = coordinator
+            defer { ModalPresentations.app.didDismiss(picker) }
+            let result = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    state.attach(continuation)
+                    ModalPresentations.app.present(picker, from: presenter)
+                }
+            } onCancel: {
+                Task { @MainActor in
+                    picker.presentingViewController?.dismiss(animated: true)
+                    state.finish(.failure(CancellationError()))
+                }
+            }
+            return try result.get()
         }
-        let state = ModalContinuation<(any Error)?>()
-        activity.completionWithItemsHandler = { _, _, _, error in
-            MainActor.assumeIsolated {
-                state.finish(error)
+
+        static func presentPhotoPicker(allowsMultipleSelection: Bool) async throws -> [PickedPhotoProvider]? {
+            let presenter = try topViewController()
+            presenter.view.endEditing(true)
+            var configuration = PHPickerConfiguration()
+            configuration.selectionLimit = allowsMultipleSelection ? 0 : 1
+            configuration.filter = .any(of: [.images, .videos])
+            let picker = PHPickerViewController(configuration: configuration)
+            let state = ModalContinuation<Result<[PickedPhotoProvider]?, any Error>>()
+            let coordinator = PhotoPickerCoordinator { providers in
+                state.finish(.success(providers))
+            }
+            objc_setAssociatedObject(picker, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            picker.delegate = coordinator
+            picker.presentationController?.delegate = coordinator
+            defer { ModalPresentations.app.didDismiss(picker) }
+            let result = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    state.attach(continuation)
+                    ModalPresentations.app.present(picker, from: presenter)
+                }
+            } onCancel: {
+                Task { @MainActor in
+                    picker.presentingViewController?.dismiss(animated: true)
+                    state.finish(.failure(CancellationError()))
+                }
+            }
+            return try result.get()
+        }
+
+        static func presentPreview(urls: [URL], cleanupDirectory: URL) throws -> AsyncStream<Void> {
+            let presenter = try topViewController()
+            presenter.view.endEditing(true)
+            let controller = QLPreviewController()
+            let (dismissed, continuation) = AsyncStream<Void>.makeStream()
+            let coordinator = PreviewCoordinator(urls: urls, cleanupDirectory: cleanupDirectory, dismissal: continuation)
+            objc_setAssociatedObject(controller, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            controller.dataSource = coordinator
+            controller.delegate = coordinator
+            controller.presentationController?.delegate = coordinator
+            ModalPresentations.app.present(controller, from: presenter)
+            return dismissed
+        }
+    }
+
+    @MainActor
+    private final class ModalContinuation<Value: Sendable> {
+        private var continuation: CheckedContinuation<Value, Never>?
+        private var resolved: Value?
+        private var completed = false
+
+        func attach(_ continuation: CheckedContinuation<Value, Never>) {
+            if completed {
+                let value = resolved!
+                resolved = nil
+                continuation.resume(returning: value)
+            } else {
+                self.continuation = continuation
             }
         }
-        let dismissal = DismissalCoordinator {
-            state.finish(nil)
-        }
-        objc_setAssociatedObject(activity, &associatedCoordinatorKey, dismissal, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        activity.presentationController?.delegate = dismissal
-        defer { ModalPresentations.app.didDismiss(activity) }
-        let error = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                state.attach(continuation)
-                ModalPresentations.app.present(activity, from: presenter)
-            }
-        } onCancel: {
-            Task { @MainActor in
-                activity.presentingViewController?.dismiss(animated: true)
-                state.finish(CancellationError())
+
+        func finish(_ value: Value) {
+            guard !completed else { return }
+            completed = true
+            if let continuation {
+                self.continuation = nil
+                continuation.resume(returning: value)
+            } else {
+                resolved = value
             }
         }
-        if let error {
-            throw error
+    }
+
+    @MainActor
+    private final class DismissalCoordinator: NSObject, UIAdaptivePresentationControllerDelegate {
+        private var onDismiss: (() -> Void)?
+
+        init(onDismiss: @escaping () -> Void) {
+            self.onDismiss = onDismiss
+        }
+
+        func presentationControllerDidDismiss(_: UIPresentationController) {
+            onDismiss?()
+            onDismiss = nil
         }
     }
 
-    static func presentDocumentPicker(_ mode: DocumentPickerMode) async throws -> [URL]? {
-        let presenter = try topViewController()
-        presenter.view.endEditing(true)
-        let picker: UIDocumentPickerViewController
-        switch mode {
-        case let .export(urls):
-            picker = UIDocumentPickerViewController(forExporting: urls, asCopy: true)
-        case let .openFiles(allowsMultiple, contentTypes):
-            picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes)
-            picker.allowsMultipleSelection = allowsMultiple
-        case .openFolder:
-            picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+    @MainActor
+    private final class DocumentPickerCoordinator: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+        private var completion: (([URL]?) -> Void)?
+
+        init(completion: @escaping ([URL]?) -> Void) {
+            self.completion = completion
         }
-        let state = ModalContinuation<Result<[URL]?, any Error>>()
-        let coordinator = DocumentPickerCoordinator { urls in
-            state.finish(.success(urls))
+
+        private func finish(_ urls: [URL]?) {
+            completion?(urls)
+            completion = nil
         }
-        objc_setAssociatedObject(picker, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        picker.delegate = coordinator
-        picker.presentationController?.delegate = coordinator
-        defer { ModalPresentations.app.didDismiss(picker) }
-        let result = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                state.attach(continuation)
-                ModalPresentations.app.present(picker, from: presenter)
-            }
-        } onCancel: {
-            Task { @MainActor in
-                picker.presentingViewController?.dismiss(animated: true)
-                state.finish(.failure(CancellationError()))
-            }
+
+        func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finish(urls)
         }
-        return try result.get()
+
+        func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
+            finish(nil)
+        }
+
+        func presentationControllerDidDismiss(_: UIPresentationController) {
+            finish(nil)
+        }
     }
 
-    static func presentPhotoPicker(allowsMultipleSelection: Bool) async throws -> [PickedPhotoProvider]? {
-        let presenter = try topViewController()
-        presenter.view.endEditing(true)
-        var configuration = PHPickerConfiguration()
-        configuration.selectionLimit = allowsMultipleSelection ? 0 : 1
-        configuration.filter = .any(of: [.images, .videos])
-        let picker = PHPickerViewController(configuration: configuration)
-        let state = ModalContinuation<Result<[PickedPhotoProvider]?, any Error>>()
-        let coordinator = PhotoPickerCoordinator { providers in
-            state.finish(.success(providers))
+    @MainActor
+    private final class PhotoPickerCoordinator: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+        private var completion: (([PickedPhotoProvider]?) -> Void)?
+
+        init(completion: @escaping ([PickedPhotoProvider]?) -> Void) {
+            self.completion = completion
         }
-        objc_setAssociatedObject(picker, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        picker.delegate = coordinator
-        picker.presentationController?.delegate = coordinator
-        defer { ModalPresentations.app.didDismiss(picker) }
-        let result = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                state.attach(continuation)
-                ModalPresentations.app.present(picker, from: presenter)
-            }
-        } onCancel: {
-            Task { @MainActor in
-                picker.presentingViewController?.dismiss(animated: true)
-                state.finish(.failure(CancellationError()))
+
+        private func finish(_ providers: [PickedPhotoProvider]?) {
+            completion?(providers)
+            completion = nil
+        }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            let providers = results.isEmpty ? nil : results.map { PickedPhotoProvider(provider: $0.itemProvider) }
+            picker.dismiss(animated: true) { [weak self] in
+                self?.finish(providers)
             }
         }
-        return try result.get()
-    }
 
-    static func presentPreview(urls: [URL], cleanupDirectory: URL) throws -> AsyncStream<Void> {
-        let presenter = try topViewController()
-        presenter.view.endEditing(true)
-        let controller = QLPreviewController()
-        let (dismissed, continuation) = AsyncStream<Void>.makeStream()
-        let coordinator = PreviewCoordinator(urls: urls, cleanupDirectory: cleanupDirectory, dismissal: continuation)
-        objc_setAssociatedObject(controller, &associatedCoordinatorKey, coordinator, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        controller.dataSource = coordinator
-        controller.delegate = coordinator
-        controller.presentationController?.delegate = coordinator
-        ModalPresentations.app.present(controller, from: presenter)
-        return dismissed
-    }
-}
-
-@MainActor
-private final class ModalContinuation<Value: Sendable> {
-    private var continuation: CheckedContinuation<Value, Never>?
-    private var resolved: Value?
-    private var completed = false
-
-    func attach(_ continuation: CheckedContinuation<Value, Never>) {
-        if completed {
-            let value = resolved!
-            resolved = nil
-            continuation.resume(returning: value)
-        } else {
-            self.continuation = continuation
+        func presentationControllerDidDismiss(_: UIPresentationController) {
+            finish(nil)
         }
     }
 
-    func finish(_ value: Value) {
-        guard !completed else { return }
-        completed = true
-        if let continuation {
-            self.continuation = nil
-            continuation.resume(returning: value)
-        } else {
-            resolved = value
+    @MainActor
+    private final class PreviewCoordinator: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+        private let urls: [URL]
+        private var cleanupDirectory: URL?
+        private let dismissal: AsyncStream<Void>.Continuation
+
+        init(urls: [URL], cleanupDirectory: URL, dismissal: AsyncStream<Void>.Continuation) {
+            self.urls = urls
+            self.cleanupDirectory = cleanupDirectory
+            self.dismissal = dismissal
         }
-    }
-}
 
-@MainActor
-private final class DismissalCoordinator: NSObject, UIAdaptivePresentationControllerDelegate {
-    private var onDismiss: (() -> Void)?
-
-    init(onDismiss: @escaping () -> Void) {
-        self.onDismiss = onDismiss
-    }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
-        onDismiss?()
-        onDismiss = nil
-    }
-}
-
-@MainActor
-private final class DocumentPickerCoordinator: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
-    private var completion: (([URL]?) -> Void)?
-
-    init(completion: @escaping ([URL]?) -> Void) {
-        self.completion = completion
-    }
-
-    private func finish(_ urls: [URL]?) {
-        completion?(urls)
-        completion = nil
-    }
-
-    func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        finish(urls)
-    }
-
-    func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
-        finish(nil)
-    }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
-        finish(nil)
-    }
-}
-
-@MainActor
-private final class PhotoPickerCoordinator: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    private var completion: (([PickedPhotoProvider]?) -> Void)?
-
-    init(completion: @escaping ([PickedPhotoProvider]?) -> Void) {
-        self.completion = completion
-    }
-
-    private func finish(_ providers: [PickedPhotoProvider]?) {
-        completion?(providers)
-        completion = nil
-    }
-
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        let providers = results.isEmpty ? nil : results.map { PickedPhotoProvider(provider: $0.itemProvider) }
-        picker.dismiss(animated: true) { [weak self] in
-            self?.finish(providers)
-        }
-    }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
-        finish(nil)
-    }
-}
-
-@MainActor
-private final class PreviewCoordinator: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    private let urls: [URL]
-    private var cleanupDirectory: URL?
-    private let dismissal: AsyncStream<Void>.Continuation
-
-    init(urls: [URL], cleanupDirectory: URL, dismissal: AsyncStream<Void>.Continuation) {
-        self.urls = urls
-        self.cleanupDirectory = cleanupDirectory
-        self.dismissal = dismissal
-    }
-
-    private func cleanup() {
-        dismissal.finish()
-        guard let directory = cleanupDirectory else { return }
-        cleanupDirectory = nil
-        Self.removePreview(at: directory)
-    }
-
-    deinit {
-        dismissal.finish()
-        if let directory = cleanupDirectory {
+        private func cleanup() {
+            dismissal.finish()
+            guard let directory = cleanupDirectory else { return }
+            cleanupDirectory = nil
             Self.removePreview(at: directory)
         }
-    }
 
-    private nonisolated static func removePreview(at directory: URL) {
-        do {
-            try FileManager.default.removeItem(at: directory)
-        } catch CocoaError.fileNoSuchFile {
-        } catch {
-            AppDatabase.report(error)
+        deinit {
+            dismissal.finish()
+            if let directory = cleanupDirectory {
+                Self.removePreview(at: directory)
+            }
+        }
+
+        private nonisolated static func removePreview(at directory: URL) {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch CocoaError.fileNoSuchFile {
+            } catch {
+                AppDatabase.report(error)
+            }
+        }
+
+        func numberOfPreviewItems(in _: QLPreviewController) -> Int {
+            urls.count
+        }
+
+        func previewController(_: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem {
+            urls[index] as NSURL
+        }
+
+        func previewControllerDidDismiss(_ controller: QLPreviewController) {
+            ModalPresentations.app.didDismiss(controller)
+            cleanup()
+        }
+
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            ModalPresentations.app.didDismiss(presentationController.presentedViewController)
+            cleanup()
         }
     }
-
-    func numberOfPreviewItems(in _: QLPreviewController) -> Int {
-        urls.count
-    }
-
-    func previewController(_: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem {
-        urls[index] as NSURL
-    }
-
-    func previewControllerDidDismiss(_ controller: QLPreviewController) {
-        ModalPresentations.app.didDismiss(controller)
-        cleanup()
-    }
-
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        ModalPresentations.app.didDismiss(presentationController.presentedViewController)
-        cleanup()
-    }
-}
+#endif
 
 nonisolated extension HostCommands {
     static let linuxNativeImageExtensions: Set<String> = [
@@ -576,46 +580,50 @@ nonisolated enum FileOperations {
         invocation: HostCommands.Invocation?,
         services: AppServices
     ) async throws -> OpenOperation.Output {
-        if let webURL {
-            Trace.decision("open_kind", outcome: "url")
-            await MainActor.run {
-                services.system.pendingOpenURL = webURL
+        #if os(iOS)
+            if let webURL {
+                Trace.decision("open_kind", outcome: "url")
+                await MainActor.run {
+                    services.system.pendingOpenURL = webURL
+                }
+                return OpenOperation.Output(kind: "url", targets: [webURL.absoluteString])
             }
-            return OpenOperation.Output(kind: "url", targets: [webURL.absoluteString])
-        }
 
-        Trace.decision("open_kind", outcome: "preview")
-        let dispatcher = await MainActor.run { services.commands(caller: invocation?.origin == nil ? .host : .guest) }
-        return try await HostCommands.withStagingDirectory(prefix: "SwiptermPreview", removeOnSuccess: false) { batchDirectory in
-            var stagedURLs: [URL] = []
-            if standardInput, let invocation {
-                let stdin = batchDirectory.appendingPathComponent("stdin.txt")
-                try Data().write(to: stdin)
-                let writer = try FileHandle(forWritingTo: stdin)
-                while let chunk = try await invocation.standardInput.read() {
-                    try writer.write(contentsOf: chunk)
+            Trace.decision("open_kind", outcome: "preview")
+            let dispatcher = await MainActor.run { services.commands(caller: invocation?.origin == nil ? .host : .guest) }
+            return try await HostCommands.withStagingDirectory(prefix: "SwiptermPreview", removeOnSuccess: false) { batchDirectory in
+                var stagedURLs: [URL] = []
+                if standardInput, let invocation {
+                    let stdin = batchDirectory.appendingPathComponent("stdin.txt")
+                    try Data().write(to: stdin)
+                    let writer = try FileHandle(forWritingTo: stdin)
+                    while let chunk = try await invocation.standardInput.read() {
+                        try writer.write(contentsOf: chunk)
+                    }
+                    try writer.close()
+                    stagedURLs.append(stdin)
                 }
-                try writer.close()
-                stagedURLs.append(stdin)
-            }
-            for (index, target) in targets.enumerated() {
-                let path = if let url = URL(string: target), url.isFileURL {
-                    url.path
-                } else {
-                    target
+                for (index, target) in targets.enumerated() {
+                    let path = if let url = URL(string: target), url.isFileURL {
+                        url.path
+                    } else {
+                        target
+                    }
+                    if let invocation {
+                        try await stagedURLs.append(dispatcher.stageFile(path, invocation: invocation, in: batchDirectory, index: index))
+                    } else {
+                        stagedURLs.append(URL(fileURLWithPath: path))
+                    }
                 }
-                if let invocation {
-                    try await stagedURLs.append(dispatcher.stageFile(path, invocation: invocation, in: batchDirectory, index: index))
-                } else {
-                    stagedURLs.append(URL(fileURLWithPath: path))
+                let dismissed = try await HostModalPresenter.presentPreview(urls: stagedURLs, cleanupDirectory: batchDirectory)
+                if wait {
+                    for await _ in dismissed {}
                 }
+                return OpenOperation.Output(kind: "preview", targets: targets)
             }
-            let dismissed = try await HostModalPresenter.presentPreview(urls: stagedURLs, cleanupDirectory: batchDirectory)
-            if wait {
-                for await _ in dismissed {}
-            }
-            return OpenOperation.Output(kind: "preview", targets: targets)
-        }
+        #else
+            throw OperationError(.unsupportedPlatform, "open is not available on a host without a user interface")
+        #endif
     }
 
     static func importPickedURLs(
@@ -791,13 +799,12 @@ nonisolated enum FileOperations {
         }
         let hostDest = try await fileSystem.hostURL(for: guestPath, writable: true, followingLast: false)
         if convertImageIfNeeded {
-            guard let image = try UIImage(data: Data(contentsOf: sourceURL)) else {
+            guard let png = try HostPasteStaging.normalizedPNGData(from: Data(contentsOf: sourceURL)) else {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [
                     NSFilePathErrorKey: sourceURL.path,
-                    NSDebugDescriptionErrorKey: "UIImage(data:) could not decode the selected image for PNG conversion",
+                    NSDebugDescriptionErrorKey: "\(HostPasteStaging.imageDecoder) could not decode the selected image for PNG conversion",
                 ])
             }
-            let png = try HostPasteStaging.normalizedPNGData(for: image)
             if let hostDest {
                 try png.write(to: hostDest, options: .atomic)
             } else {
@@ -963,42 +970,46 @@ nonisolated struct ShareOperation: AppOperation {
     }
 
     static func perform(_ input: Input, context: OperationContext) async throws -> Output {
-        let dispatcher = await MainActor.run {
-            context.services.commands(caller: context.origin == .guest ? .guest : .host)
-        }
-        try await HostCommands.withStagingDirectory(prefix: "SwiptermShare") { batchDirectory in
-            var items: [ShareItem] = []
-            for (index, target) in input.targets.enumerated() {
-                if let url = URL(string: target),
-                   let scheme = url.scheme,
-                   !scheme.isEmpty,
-                   scheme.lowercased() != "file"
-                {
-                    if let invocation = context.invocation {
-                        if try await invocation.fileSystem.fileType(at: invocation.path(target)) == nil {
+        #if os(iOS)
+            let dispatcher = await MainActor.run {
+                context.services.commands(caller: context.origin == .guest ? .guest : .host)
+            }
+            try await HostCommands.withStagingDirectory(prefix: "SwiptermShare") { batchDirectory in
+                var items: [ShareItem] = []
+                for (index, target) in input.targets.enumerated() {
+                    if let url = URL(string: target),
+                       let scheme = url.scheme,
+                       !scheme.isEmpty,
+                       scheme.lowercased() != "file"
+                    {
+                        if let invocation = context.invocation {
+                            if try await invocation.fileSystem.fileType(at: invocation.path(target)) == nil {
+                                items.append(.url(url))
+                                continue
+                            }
+                        } else {
                             items.append(.url(url))
                             continue
                         }
+                    }
+                    let path = if let url = URL(string: target), url.isFileURL {
+                        url.path
                     } else {
-                        items.append(.url(url))
-                        continue
+                        target
+                    }
+                    if let invocation = context.invocation {
+                        let fileURL = try await dispatcher.stageFile(path, invocation: invocation, in: batchDirectory, index: index)
+                        items.append(.file(fileURL))
+                    } else {
+                        items.append(.file(URL(fileURLWithPath: path)))
                     }
                 }
-                let path = if let url = URL(string: target), url.isFileURL {
-                    url.path
-                } else {
-                    target
-                }
-                if let invocation = context.invocation {
-                    let fileURL = try await dispatcher.stageFile(path, invocation: invocation, in: batchDirectory, index: index)
-                    items.append(.file(fileURL))
-                } else {
-                    items.append(.file(URL(fileURLWithPath: path)))
-                }
+                try await HostModalPresenter.share(items)
             }
-            try await HostModalPresenter.share(items)
-        }
-        return Output(shared: input.targets)
+            return Output(shared: input.targets)
+        #else
+            throw OperationError(.unsupportedPlatform, "share is not available on a host without a user interface")
+        #endif
     }
 }
 

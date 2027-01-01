@@ -1,7 +1,7 @@
 import Foundation
 import Perception
 import SwiptermKit
-#if canImport(UIKit)
+#if os(iOS)
     import UIKit
 #endif
 
@@ -96,7 +96,7 @@ final class ContainerSystem {
     private var isInBackground = false
     private var isSuspended = false
     private var suspendedAt: Date?
-    #if canImport(UIKit)
+    #if os(iOS)
         private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     #endif
 
@@ -121,8 +121,10 @@ final class ContainerSystem {
         network = NetworkMonitor(store: portForwarding)
         usbStore = usb
         self.usb = try USBMonitor(store: usb)
-        isInBackground = UIApplication.shared.applicationState == .background
-        observeApplicationLifecycle()
+        #if os(iOS)
+            isInBackground = UIApplication.shared.applicationState == .background
+            observeApplicationLifecycle()
+        #endif
     }
 
     func reclaimMemory() {
@@ -206,17 +208,19 @@ final class ContainerSystem {
     }
 
     func bootstrap(jobs: [ContainerCreation.Job]) {
-        #if DEBUG || SIDELOAD
-            if UnsandboxedPlatform.isActive {
-                UnsandboxedPlatform.allowNetworkAccess()
-            } else {
+        #if os(iOS)
+            #if DEBUG || SIDELOAD
+                if UnsandboxedPlatform.isActive {
+                    UnsandboxedPlatform.allowNetworkAccess()
+                } else {
+                    URLSession.shared.dataTask(with: URL(string: "https://captive.apple.com")!) { _, _, _ in }.resume()
+                }
+            #else
                 URLSession.shared.dataTask(with: URL(string: "https://captive.apple.com")!) { _, _, _ in }.resume()
-            }
-        #else
-            URLSession.shared.dataTask(with: URL(string: "https://captive.apple.com")!) { _, _, _ in }.resume()
-        #endif
+            #endif
 
-        isInBackground = UIApplication.shared.applicationState == .background
+            isInBackground = UIApplication.shared.applicationState == .background
+        #endif
         let generation = beginOperation()
         activeTask = Task {
             guard self.generation == generation else { return }
@@ -363,7 +367,7 @@ final class ContainerSystem {
             progress(1)
             return
         }
-        #if canImport(UIKit)
+        #if os(iOS)
             var migrationTaskID: UIBackgroundTaskIdentifier = .invalid
             migrationTaskID = UIApplication.shared.beginBackgroundTask(withName: "Swipterm.FileSystemMigration") {
                 MainActor.assumeIsolated {
@@ -1091,7 +1095,49 @@ final class ContainerSystem {
         }
     }
 
-    #if canImport(UIKit)
+    func suspendRuntimeIfNeeded(onComplete: (() -> Void)? = nil) {
+        guard !isSuspended else {
+            if let onComplete {
+                if let pending = pendingLifecycle {
+                    Task {
+                        await pending.value
+                        onComplete()
+                    }
+                } else {
+                    onComplete()
+                }
+            }
+            return
+        }
+        isSuspended = true
+        suspendedAt = Date()
+        runtime?.linux?.suspend()
+        auxiliaryRuntime?.suspend()
+        let previous = pendingLifecycle
+        pendingLifecycle = Task {
+            await previous?.value
+            await ContainerPlatform.macOSSupport?.suspend()
+            onComplete?()
+        }
+    }
+
+    func resumeRuntimeIfNeeded(flushAt sampleDate: Date?) {
+        guard isSuspended else { return }
+        isSuspended = false
+        suspendedAt = nil
+        runtime?.linux?.resume()
+        auxiliaryRuntime?.resume()
+        let previous = pendingLifecycle
+        pendingLifecycle = Task {
+            await previous?.value
+            await ContainerPlatform.macOSSupport?.resume()
+            if let sampleDate {
+                self.enqueuePowerUsageFlush(isBackground: true, at: sampleDate)
+            }
+        }
+    }
+
+    #if os(iOS)
         private func observeApplicationLifecycle() {
             let center = NotificationCenter.default
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
@@ -1160,48 +1206,6 @@ final class ContainerSystem {
                 resumeRuntimeIfNeeded(flushAt: wasInBackground ? (suspendedAt ?? Date()) : nil)
             } else if wasInBackground {
                 enqueuePowerUsageFlush(isBackground: true, at: Date())
-            }
-        }
-
-        private func suspendRuntimeIfNeeded(onComplete: (() -> Void)? = nil) {
-            guard !isSuspended else {
-                if let onComplete {
-                    if let pending = pendingLifecycle {
-                        Task {
-                            await pending.value
-                            onComplete()
-                        }
-                    } else {
-                        onComplete()
-                    }
-                }
-                return
-            }
-            isSuspended = true
-            suspendedAt = Date()
-            runtime?.linux?.suspend()
-            auxiliaryRuntime?.suspend()
-            let previous = pendingLifecycle
-            pendingLifecycle = Task {
-                await previous?.value
-                await ContainerPlatform.macOSSupport?.suspend()
-                onComplete?()
-            }
-        }
-
-        private func resumeRuntimeIfNeeded(flushAt sampleDate: Date?) {
-            guard isSuspended else { return }
-            isSuspended = false
-            suspendedAt = nil
-            runtime?.linux?.resume()
-            auxiliaryRuntime?.resume()
-            let previous = pendingLifecycle
-            pendingLifecycle = Task {
-                await previous?.value
-                await ContainerPlatform.macOSSupport?.resume()
-                if let sampleDate {
-                    self.enqueuePowerUsageFlush(isBackground: true, at: sampleDate)
-                }
             }
         }
 

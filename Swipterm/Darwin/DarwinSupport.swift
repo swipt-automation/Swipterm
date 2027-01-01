@@ -9,6 +9,7 @@
 
         static let shared = DarwinSupport()
 
+        let backend: MacOSBackend
         let extensions: DarwinExtensionBackend?
         let storage: MacOSStorage
         private let adhocSigner: AdHocSigner?
@@ -18,27 +19,42 @@
 
         private init?() {
             guard let systemImage = DarwinSystem.imageURL else { return nil }
-            var applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            var systems = applicationSupport
-            if UnsandboxedPlatform.isActive {
-                guard DarwinRuntime.isSupported else { return nil }
+            #if os(macOS)
+                let applicationSupport = AppDatabase.dataDirectory
+                let systems = applicationSupport
+                backend = .configured
+                guard backend == .worker || DarwinRuntime.isSupported else { return nil }
                 extensions = nil
-                let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                    .appendingPathComponent("DarwinSignedCache", isDirectory: true)
-                adhocSigner = AdHocSigner(identifier: Bundle.main.bundleIdentifier!, directory: cache)
+                adhocSigner = AdHocSigner(
+                    identifier: Bundle.main.bundleIdentifier ?? "io.nekohasekai.swipterm",
+                    directory: DarwinExtensionBackend.caches.appendingPathComponent("DarwinSignedCache", isDirectory: true)
+                )
                 storage = .unrestricted
-            } else {
-                guard DarwinExtensionLauncher.isSupported else { return nil }
-                extensions = DarwinExtensionBackend()
-                adhocSigner = nil
-                if let shared = AppSigning.appGroup?.containerURL {
-                    storage = .shared(shared)
-                    applicationSupport = shared.appendingPathComponent("Library/Application Support", isDirectory: true)
-                    systems = shared
+            #else
+                var applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                var systems = applicationSupport
+                if UnsandboxedPlatform.isActive {
+                    guard DarwinRuntime.isSupported else { return nil }
+                    backend = .runner
+                    extensions = nil
+                    let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent("DarwinSignedCache", isDirectory: true)
+                    adhocSigner = AdHocSigner(identifier: Bundle.main.bundleIdentifier!, directory: cache)
+                    storage = .unrestricted
                 } else {
-                    storage = .unavailable
+                    guard DarwinExtensionLauncher.isSupported else { return nil }
+                    backend = .worker
+                    extensions = DarwinExtensionBackend()
+                    adhocSigner = nil
+                    if let shared = AppSigning.appGroup?.containerURL {
+                        storage = .shared(shared)
+                        applicationSupport = shared.appendingPathComponent("Library/Application Support", isDirectory: true)
+                        systems = shared
+                    } else {
+                        storage = .unavailable
+                    }
                 }
-            }
+            #endif
             self.systemImage = systemImage
             runs = applicationSupport.appendingPathComponent("DarwinRun", isDirectory: true)
             previousRuns = PreviousRuns(
@@ -108,7 +124,11 @@
             failureHandler: @escaping @Sendable (any Error) -> Void = { _ in }
         ) async throws -> DarwinContainerRuntime {
             UnsandboxedPlatform.removeMemoryLimit()
-            let workers = try extensions?.makeWorkers()
+            #if os(macOS)
+                let workers = try backend == .worker ? DarwinWorkers(launcher: MacOSDarwinWorkerLauncher(), jit: nil) : nil
+            #else
+                let workers = try extensions?.makeWorkers()
+            #endif
             let signer = if let adhocSigner {
                 try await adhocSigner.get()
             } else {

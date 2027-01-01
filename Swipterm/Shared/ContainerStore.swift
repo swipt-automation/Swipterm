@@ -943,7 +943,7 @@ final class ContainerStore {
     private nonisolated static let trashPrefix = ".trash."
 
     private nonisolated static var containersDirectoryURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Containers", isDirectory: true)
+        AppDatabase.dataDirectory.appendingPathComponent("Containers", isDirectory: true)
     }
 
     private nonisolated static var macOSContainersDirectoryURL: URL? {
@@ -1032,10 +1032,10 @@ final class ContainerStore {
 
     private nonisolated static func migrateLegacyRoot() throws {
         let fm = FileManager.default
-        for item in try items(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], withPrefix: ".Root.") {
+        for item in try items(in: AppDatabase.dataDirectory, withPrefix: ".Root.") {
             try fm.removeItem(at: item)
         }
-        let legacyRootURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Root", isDirectory: true)
+        let legacyRootURL = AppDatabase.dataDirectory.appendingPathComponent("Root", isDirectory: true)
         do {
             try fm.moveItem(at: legacyRootURL, to: rootURL(for: UUID().uuidString, platform: .linux))
         } catch CocoaError.fileNoSuchFile {}

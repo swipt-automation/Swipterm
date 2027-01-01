@@ -1,9 +1,11 @@
 #if DEBUG || SIDELOAD
     import Foundation
-    import SwipDebugKit
     import SwiptermDarwin
     import SwiptermKit
     import UniformTypeIdentifiers
+    #if os(iOS)
+        import SwipDebugKit
+    #endif
 
     nonisolated enum DarwinOperations {
         static func registerAll(on registry: OperationRegistry) {
@@ -16,14 +18,16 @@
             registry.register(JITOnOperation.self)
             registry.register(JITOffOperation.self)
 
-            registry.registerGroup(CLIGroupSpec(
-                path: ["swipdebug"],
-                summary: "Inspect or authorize SwipDebug",
-                defaultSubcommand: "status"
-            ))
-            registry.register(SwipDebugStatusOperation.self)
-            registry.register(SwipDebugAuthorizeOperation.self)
-            registry.register(SwipDebugOpenOperation.self)
+            #if os(iOS)
+                registry.registerGroup(CLIGroupSpec(
+                    path: ["swipdebug"],
+                    summary: "Inspect or authorize SwipDebug",
+                    defaultSubcommand: "status"
+                ))
+                registry.register(SwipDebugStatusOperation.self)
+                registry.register(SwipDebugAuthorizeOperation.self)
+                registry.register(SwipDebugOpenOperation.self)
+            #endif
 
             registry.register(SelectToolOperation.self)
 
@@ -40,7 +44,9 @@
                 summary: "Import a developer certificate"
             ))
             registry.register(CertificateImportFileOperation.self)
-            registry.register(CertificateImportSideStoreOperation.self)
+            #if os(iOS)
+                registry.register(CertificateImportSideStoreOperation.self)
+            #endif
             registry.register(CertificateImportMacOperation.self)
 
             XcodeOperations.registerAll(on: registry)
@@ -147,144 +153,146 @@
         }
     }
 
-    nonisolated struct SwipDebugStatusOutput: OperationOutput, Equatable {
-        let supported: Bool
-        let installed: Bool
-        let availability: String
-        let authorization: String
-        let detail: String?
+    #if os(iOS)
+        nonisolated struct SwipDebugStatusOutput: OperationOutput, Equatable {
+            let supported: Bool
+            let installed: Bool
+            let availability: String
+            let authorization: String
+            let detail: String?
 
-        func renderText(context _: OperationTextContext) -> String {
-            var lines = [
-                "supported: \(supported ? "yes" : "no")",
-                "installed: \(installed ? "yes" : "no")",
-                "availability: \(availability)",
-                "authorization: \(authorization)",
-            ]
-            if let detail, !detail.isEmpty {
-                lines.append("detail: \(detail)")
+            func renderText(context _: OperationTextContext) -> String {
+                var lines = [
+                    "supported: \(supported ? "yes" : "no")",
+                    "installed: \(installed ? "yes" : "no")",
+                    "availability: \(availability)",
+                    "authorization: \(authorization)",
+                ]
+                if let detail, !detail.isEmpty {
+                    lines.append("detail: \(detail)")
+                }
+                return lines.joined(separator: "\n")
             }
-            return lines.joined(separator: "\n")
         }
-    }
 
-    private nonisolated func querySwipDebugStatus() async throws -> SwipDebugStatusOutput {
-        #if JAILBREAK
-            return SwipDebugStatusOutput(
-                supported: false,
-                installed: false,
-                availability: "not_needed",
-                authorization: "not_needed",
-                detail: "jailbreak build uses direct host privileges"
-            )
-        #else
-            if UnsandboxedPlatform.isActive {
+        private nonisolated func querySwipDebugStatus() async throws -> SwipDebugStatusOutput {
+            #if JAILBREAK
                 return SwipDebugStatusOutput(
                     supported: false,
                     installed: false,
                     availability: "not_needed",
                     authorization: "not_needed",
-                    detail: "unsandboxed runtime active"
+                    detail: "jailbreak build uses direct host privileges"
                 )
-            }
-            let installed = await SwipDebug.isInstalled
-            let availability = try await SwipDebug.availability()
-            let availabilityName: String
-            var detail: String?
-            switch availability {
-            case .notInstalled:
-                availabilityName = "not_installed"
-            case .installed:
-                availabilityName = "installed"
-            case let .unavailable(reason):
-                availabilityName = "unavailable"
-                detail = reason
-            case .running:
-                availabilityName = "running"
-            }
-            var authName = "unknown"
-            if case .running = availability {
-                let auth = try await SwipDebug.authorizationStatus()
-                authName = switch auth {
-                case .notDetermined: "not_determined"
-                case .denied: "denied"
-                case .authorized: "authorized"
-                }
-            }
-            return SwipDebugStatusOutput(
-                supported: true,
-                installed: installed,
-                availability: availabilityName,
-                authorization: authName,
-                detail: detail
-            )
-        #endif
-    }
-
-    nonisolated struct SwipDebugStatusOperation: AppOperation {
-        static let id = "swipdebug.status"
-        static let cli: CLICommandSpec? = CLICommandSpec(
-            path: ["swipdebug", "status"],
-            aliases: ["inspect", "show"],
-            summary: "Show SwipDebug availability and authorization status"
-        )
-
-        static func perform(_: EmptyInput, context _: OperationContext) async throws -> SwipDebugStatusOutput {
-            try await querySwipDebugStatus()
-        }
-    }
-
-    nonisolated struct SwipDebugAuthorizeOperation: AppOperation {
-        static let id = "swipdebug.authorize"
-        static let cli: CLICommandSpec? = CLICommandSpec(
-            path: ["swipdebug", "authorize"],
-            aliases: ["auth"],
-            summary: "Request SwipDebug authorization",
-            options: [
-                CLIOption(short: "p", long: "purpose", kind: .value(placeholder: "<text>"), description: "Purpose string shown in SwipDebug"),
-            ]
-        )
-
-        struct Input: Sendable {
-            var purpose: String?
-        }
-
-        static func parseInput(_ parsed: ParsedCommand, context _: OperationParseContext) async throws -> Input {
-            Input(purpose: parsed.value("purpose"))
-        }
-
-        static func perform(_ input: Input, context: OperationContext) async throws -> SwipDebugStatusOutput {
-            #if JAILBREAK
-                throw OperationError(.unsupportedPlatform, "SwipDebug is not used on jailbreak builds")
             #else
                 if UnsandboxedPlatform.isActive {
-                    throw OperationError(.unsupportedPlatform, "SwipDebug is not used on unsandboxed platforms")
+                    return SwipDebugStatusOutput(
+                        supported: false,
+                        installed: false,
+                        availability: "not_needed",
+                        authorization: "not_needed",
+                        detail: "unsandboxed runtime active"
+                    )
                 }
-                let purpose = input.purpose ?? JITController.purpose
-                try await SwipDebug.requestAuthorization(purpose: purpose)
-                await context.services.jit.swipDebugAuthorizationChanged(true)
-                await context.services.devices.identifySelfDeviceInBackground()
-                return try await querySwipDebugStatus()
+                let installed = await SwipDebug.isInstalled
+                let availability = try await SwipDebug.availability()
+                let availabilityName: String
+                var detail: String?
+                switch availability {
+                case .notInstalled:
+                    availabilityName = "not_installed"
+                case .installed:
+                    availabilityName = "installed"
+                case let .unavailable(reason):
+                    availabilityName = "unavailable"
+                    detail = reason
+                case .running:
+                    availabilityName = "running"
+                }
+                var authName = "unknown"
+                if case .running = availability {
+                    let auth = try await SwipDebug.authorizationStatus()
+                    authName = switch auth {
+                    case .notDetermined: "not_determined"
+                    case .denied: "denied"
+                    case .authorized: "authorized"
+                    }
+                }
+                return SwipDebugStatusOutput(
+                    supported: true,
+                    installed: installed,
+                    availability: availabilityName,
+                    authorization: authName,
+                    detail: detail
+                )
             #endif
         }
-    }
 
-    nonisolated struct SwipDebugOpenOperation: AppOperation {
-        static let id = "swipdebug.open"
-        static let cli: CLICommandSpec? = CLICommandSpec(
-            path: ["swipdebug", "open"],
-            summary: "Open the SwipDebug app"
-        )
+        nonisolated struct SwipDebugStatusOperation: AppOperation {
+            static let id = "swipdebug.status"
+            static let cli: CLICommandSpec? = CLICommandSpec(
+                path: ["swipdebug", "status"],
+                aliases: ["inspect", "show"],
+                summary: "Show SwipDebug availability and authorization status"
+            )
 
-        static func perform(_: EmptyInput, context _: OperationContext) async throws -> EmptyOutput {
-            #if JAILBREAK
-                throw OperationError(.unsupportedPlatform, "SwipDebug is not used on jailbreak builds")
-            #else
-                try await SwipDebug.open()
-                return EmptyOutput()
-            #endif
+            static func perform(_: EmptyInput, context _: OperationContext) async throws -> SwipDebugStatusOutput {
+                try await querySwipDebugStatus()
+            }
         }
-    }
+
+        nonisolated struct SwipDebugAuthorizeOperation: AppOperation {
+            static let id = "swipdebug.authorize"
+            static let cli: CLICommandSpec? = CLICommandSpec(
+                path: ["swipdebug", "authorize"],
+                aliases: ["auth"],
+                summary: "Request SwipDebug authorization",
+                options: [
+                    CLIOption(short: "p", long: "purpose", kind: .value(placeholder: "<text>"), description: "Purpose string shown in SwipDebug"),
+                ]
+            )
+
+            struct Input: Sendable {
+                var purpose: String?
+            }
+
+            static func parseInput(_ parsed: ParsedCommand, context _: OperationParseContext) async throws -> Input {
+                Input(purpose: parsed.value("purpose"))
+            }
+
+            static func perform(_ input: Input, context: OperationContext) async throws -> SwipDebugStatusOutput {
+                #if JAILBREAK
+                    throw OperationError(.unsupportedPlatform, "SwipDebug is not used on jailbreak builds")
+                #else
+                    if UnsandboxedPlatform.isActive {
+                        throw OperationError(.unsupportedPlatform, "SwipDebug is not used on unsandboxed platforms")
+                    }
+                    let purpose = input.purpose ?? JITController.purpose
+                    try await SwipDebug.requestAuthorization(purpose: purpose)
+                    await context.services.jit.swipDebugAuthorizationChanged(true)
+                    await context.services.devices.identifySelfDeviceInBackground()
+                    return try await querySwipDebugStatus()
+                #endif
+            }
+        }
+
+        nonisolated struct SwipDebugOpenOperation: AppOperation {
+            static let id = "swipdebug.open"
+            static let cli: CLICommandSpec? = CLICommandSpec(
+                path: ["swipdebug", "open"],
+                summary: "Open the SwipDebug app"
+            )
+
+            static func perform(_: EmptyInput, context _: OperationContext) async throws -> EmptyOutput {
+                #if JAILBREAK
+                    throw OperationError(.unsupportedPlatform, "SwipDebug is not used on jailbreak builds")
+                #else
+                    try await SwipDebug.open()
+                    return EmptyOutput()
+                #endif
+            }
+        }
+    #endif
 
     nonisolated struct ToolGroupPayload: Codable, Equatable, Sendable {
         let name: String
@@ -593,18 +601,20 @@
         }
     }
 
-    nonisolated struct CertificateImportSideStoreOperation: AppOperation {
-        static let id = "certificate.import_sidestore"
-        static let cli: CLICommandSpec? = CLICommandSpec(
-            path: ["certificate", "import", "sidestore"],
-            summary: "Request developer certificate import from SideStore"
-        )
+    #if os(iOS)
+        nonisolated struct CertificateImportSideStoreOperation: AppOperation {
+            static let id = "certificate.import_sidestore"
+            static let cli: CLICommandSpec? = CLICommandSpec(
+                path: ["certificate", "import", "sidestore"],
+                summary: "Request developer certificate import from SideStore"
+            )
 
-        static func perform(_: EmptyInput, context: OperationContext) async throws -> TextOutput {
-            try await context.services.certificates.openSideStore()
-            return TextOutput("Opened SideStore to import the developer certificate.")
+            static func perform(_: EmptyInput, context: OperationContext) async throws -> TextOutput {
+                try await context.services.certificates.openSideStore()
+                return TextOutput("Opened SideStore to import the developer certificate.")
+            }
         }
-    }
+    #endif
 
     nonisolated struct MacSSHEndpoint: Sendable, Equatable {
         let username: String?

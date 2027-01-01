@@ -1,22 +1,24 @@
 import Foundation
-import SwiftUI
 import SwiptermKit
+#if os(iOS)
+    import SwiftUI
 
-private struct AppServicesEnvironmentKey: EnvironmentKey {
-    static var defaultValue: AppServices? { nil }
-}
-
-extension EnvironmentValues {
-    var appServices: AppServices {
-        get {
-            if let services = self[AppServicesEnvironmentKey.self] ?? AppServices.shared {
-                return services
-            }
-            preconditionFailure("AppServices missing from SwiftUI environment")
-        }
-        set { self[AppServicesEnvironmentKey.self] = newValue }
+    private struct AppServicesEnvironmentKey: EnvironmentKey {
+        static var defaultValue: AppServices? { nil }
     }
-}
+
+    extension EnvironmentValues {
+        var appServices: AppServices {
+            get {
+                if let services = self[AppServicesEnvironmentKey.self] ?? AppServices.shared {
+                    return services
+                }
+                preconditionFailure("AppServices missing from SwiftUI environment")
+            }
+            set { self[AppServicesEnvironmentKey.self] = newValue }
+        }
+    }
+#endif
 
 nonisolated enum OperationOrigin: String, Codable, Sendable {
     case gui

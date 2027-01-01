@@ -1,6 +1,8 @@
 import Foundation
-import GhosttyTheme
 import Perception
+#if os(iOS)
+    import GhosttyTheme
+#endif
 
 @Perceptible
 final class AppSettings {
@@ -29,14 +31,14 @@ final class AppSettings {
     private(set) var fontSize: Double
 
     func setLightTheme(_ theme: String) throws {
-        guard theme.isEmpty || GhosttyThemeCatalog.theme(named: theme) != nil else {
+        guard theme.isEmpty || Self.isAvailable(theme: theme) else {
             throw OperationError(.notFound, "unknown Ghostty theme: \(theme)")
         }
         try saveTerminalAppearance(theme, for: Key.lightTheme, at: \.lightTheme)
     }
 
     func setDarkTheme(_ theme: String) throws {
-        guard theme.isEmpty || GhosttyThemeCatalog.theme(named: theme) != nil else {
+        guard theme.isEmpty || Self.isAvailable(theme: theme) else {
             throw OperationError(.notFound, "unknown Ghostty theme: \(theme)")
         }
         try saveTerminalAppearance(theme, for: Key.darkTheme, at: \.darkTheme)
@@ -112,9 +114,17 @@ final class AppSettings {
         storedShortcuts = store.value([TerminalShortcut].self, for: Key.shortcuts) ?? []
     }
 
+    private static func isAvailable(theme: String) -> Bool {
+        #if os(iOS)
+            GhosttyThemeCatalog.theme(named: theme) != nil
+        #else
+            theme == defaultLightTheme || theme == defaultDarkTheme
+        #endif
+    }
+
     private static func storedTheme(in store: PreferenceStore, for name: String) -> String? {
         guard let theme = store.value(String.self, for: name) else { return nil }
-        guard theme.isEmpty || GhosttyThemeCatalog.theme(named: theme) != nil else {
+        guard theme.isEmpty || Self.isAvailable(theme: theme) else {
             AppDatabase.report(CocoaError(.coderReadCorrupt, userInfo: [NSDebugDescriptionErrorKey: "\(name): unknown theme \(theme)"]))
             return nil
         }

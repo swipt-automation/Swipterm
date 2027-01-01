@@ -1,8 +1,10 @@
 import Darwin
 import Foundation
 import SwiptermKit
-import UIKit
 import UniformTypeIdentifiers
+#if os(iOS)
+    import UIKit
+#endif
 
 nonisolated struct TextPromptRequest: Sendable, Equatable {
     let title: String
@@ -297,12 +299,14 @@ actor TerminalPromptChannel: PromptChannel {
         try await Trace.span("prompt.files", layer: "prompt", inputs: [
             TraceAttribute("title", .string(request.title)),
         ]) {
-            if request.usesSystemPickerWhenForeground {
-                let canPresent = await MainActor.run { UIApplication.shared.applicationState != .background }
-                if canPresent {
-                    return try await GUIPromptPresenter.shared.presentFilePicker(request)
+            #if os(iOS)
+                if request.usesSystemPickerWhenForeground {
+                    let canPresent = await MainActor.run { UIApplication.shared.applicationState != .background }
+                    if canPresent {
+                        return try await GUIPromptPresenter.shared.presentFilePicker(request)
+                    }
                 }
-            }
+            #endif
             switch request.mode {
             case .openFiles, .openDirectory:
                 let raw = try await readLine(prompt: "\(request.title) path: ", echo: true)
@@ -316,7 +320,11 @@ actor TerminalPromptChannel: PromptChannel {
                 }
                 return [.invocationPath(resolved)]
             case .openPhotos:
-                return try await GUIPromptPresenter.shared.presentFilePicker(request)
+                #if os(iOS)
+                    return try await GUIPromptPresenter.shared.presentFilePicker(request)
+                #else
+                    throw OperationError(.unsupportedPlatform, "the photo library is not available on this host")
+                #endif
             case let .exportFiles(urls):
                 let raw = try await readLine(prompt: "\(request.title) destination path: ", echo: true)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -486,95 +494,97 @@ actor TerminalPromptChannel: PromptChannel {
     }
 }
 
-@MainActor
-final class GUIPromptPresenter {
-    static let shared = GUIPromptPresenter()
+#if os(iOS)
+    @MainActor
+    final class GUIPromptPresenter {
+        static let shared = GUIPromptPresenter()
 
-    private var active = false
-    private var queue: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
+        private var active = false
+        private var queue: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
 
-    private init() {}
+        private init() {}
 
-    private func acquireSlot() async throws {
-        if !active {
-            active = true
-            return
-        }
-        let id = UUID()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                queue.append((id, continuation))
+        private func acquireSlot() async throws {
+            if !active {
+                active = true
+                return
             }
-        } onCancel: {
-            Task { @MainActor in
-                if let index = self.queue.firstIndex(where: { $0.id == id }) {
-                    let entry = self.queue.remove(at: index)
-                    entry.continuation.resume(throwing: CancellationError())
+            let id = UUID()
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    queue.append((id, continuation))
+                }
+            } onCancel: {
+                Task { @MainActor in
+                    if let index = self.queue.firstIndex(where: { $0.id == id }) {
+                        let entry = self.queue.remove(at: index)
+                        entry.continuation.resume(throwing: CancellationError())
+                    }
                 }
             }
         }
-    }
 
-    private func releaseSlot() {
-        if queue.isEmpty {
-            active = false
-        } else {
-            let next = queue.removeFirst()
-            next.continuation.resume()
+        private func releaseSlot() {
+            if queue.isEmpty {
+                active = false
+            } else {
+                let next = queue.removeFirst()
+                next.continuation.resume()
+            }
+        }
+
+        private func waitForPresenter() async throws -> UIViewController {
+            while true {
+                try Task.checkCancellation()
+                guard UIApplication.shared.applicationState != .background else {
+                    throw OperationError(.missingPrecondition, "Swipterm is in the background")
+                }
+                let presenter = try HostModalPresenter.topViewController()
+                if presenter.viewIfLoaded?.window != nil,
+                   presenter.presentedViewController == nil,
+                   !(presenter is UIAlertController),
+                   !presenter.isBeingPresented,
+                   !presenter.isBeingDismissed
+                {
+                    return presenter
+                }
+                try await Task.sleep(seconds: 0.15)
+            }
+        }
+
+        func presentFilePicker(_ request: FilePromptRequest) async throws -> [PromptSelectedFile] {
+            try await acquireSlot()
+            defer { releaseSlot() }
+            _ = try await waitForPresenter()
+            switch request.mode {
+            case let .openFiles(allowsMultiple, contentTypes):
+                guard let urls = try await HostModalPresenter.presentDocumentPicker(
+                    .openFiles(allowsMultiple: allowsMultiple, contentTypes: contentTypes)
+                ), !urls.isEmpty else {
+                    throw CancellationError()
+                }
+                return urls.map(PromptSelectedFile.hostURL)
+            case .openDirectory:
+                guard let urls = try await HostModalPresenter.presentDocumentPicker(.openFolder), !urls.isEmpty else {
+                    throw CancellationError()
+                }
+                return urls.map(PromptSelectedFile.hostURL)
+            case let .openPhotos(allowsMultiple):
+                guard let providers = try await HostModalPresenter.presentPhotoPicker(
+                    allowsMultipleSelection: allowsMultiple
+                ), !providers.isEmpty else {
+                    throw CancellationError()
+                }
+                return providers.map(PromptSelectedFile.photo)
+            case let .exportFiles(urls):
+                guard let exported = try await HostModalPresenter.presentDocumentPicker(.export(urls)) else {
+                    throw CancellationError()
+                }
+                return exported.map(PromptSelectedFile.hostURL)
+            }
         }
     }
-
-    private func waitForPresenter() async throws -> UIViewController {
-        while true {
-            try Task.checkCancellation()
-            guard UIApplication.shared.applicationState != .background else {
-                throw OperationError(.missingPrecondition, "Swipterm is in the background")
-            }
-            let presenter = try HostModalPresenter.topViewController()
-            if presenter.viewIfLoaded?.window != nil,
-               presenter.presentedViewController == nil,
-               !(presenter is UIAlertController),
-               !presenter.isBeingPresented,
-               !presenter.isBeingDismissed
-            {
-                return presenter
-            }
-            try await Task.sleep(seconds: 0.15)
-        }
-    }
-
-    func presentFilePicker(_ request: FilePromptRequest) async throws -> [PromptSelectedFile] {
-        try await acquireSlot()
-        defer { releaseSlot() }
-        _ = try await waitForPresenter()
-        switch request.mode {
-        case let .openFiles(allowsMultiple, contentTypes):
-            guard let urls = try await HostModalPresenter.presentDocumentPicker(
-                .openFiles(allowsMultiple: allowsMultiple, contentTypes: contentTypes)
-            ), !urls.isEmpty else {
-                throw CancellationError()
-            }
-            return urls.map(PromptSelectedFile.hostURL)
-        case .openDirectory:
-            guard let urls = try await HostModalPresenter.presentDocumentPicker(.openFolder), !urls.isEmpty else {
-                throw CancellationError()
-            }
-            return urls.map(PromptSelectedFile.hostURL)
-        case let .openPhotos(allowsMultiple):
-            guard let providers = try await HostModalPresenter.presentPhotoPicker(
-                allowsMultipleSelection: allowsMultiple
-            ), !providers.isEmpty else {
-                throw CancellationError()
-            }
-            return providers.map(PromptSelectedFile.photo)
-        case let .exportFiles(urls):
-            guard let exported = try await HostModalPresenter.presentDocumentPicker(.export(urls)) else {
-                throw CancellationError()
-            }
-            return exported.map(PromptSelectedFile.hostURL)
-        }
-    }
-}
+#endif
 
 #if DEBUG || SIDELOAD
     nonisolated struct PromptChannelDeveloperAdapter: AppleDeveloperPrompt {

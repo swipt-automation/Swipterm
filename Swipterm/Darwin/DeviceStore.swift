@@ -2,12 +2,14 @@
     import Foundation
     import os
     import Perception
-    import SwipDebugKit
     import SwiptermDarwin
     import SwiptermKit
     import System
-    import UIKit
     import UniformTypeIdentifiers
+    #if os(iOS)
+        import SwipDebugKit
+        import UIKit
+    #endif
 
     @Perceptible
     final class DeviceStore {
@@ -16,14 +18,16 @@
             category: "device"
         )
 
-        nonisolated static let swipDebugPurpose = String(localized: "Swipterm uses SwipDebug to connect Xcode tools to this device.")
+        #if os(iOS)
+            nonisolated static let swipDebugPurpose = String(localized: "Swipterm uses SwipDebug to connect Xcode tools to this device.")
+        #endif
 
         nonisolated static var supportsDirectRemoted: Bool {
             DarwinDeviceManager.supportsDirectRemoted
         }
 
         nonisolated static var supportsSelfDeviceViaSwipDebug: Bool {
-            #if JAILBREAK
+            #if JAILBREAK || !os(iOS)
                 return false
             #else
                 if supportsDirectRemoted || UnsandboxedPlatform.isActive {
@@ -69,7 +73,9 @@
         @PerceptionIgnored private var eventTask: Task<Void, Never>?
         @PerceptionIgnored private var managerFailure: (any Error)?
         @PerceptionIgnored private var selfIdentification: Task<Void, any Error>?
-        @PerceptionIgnored private var hasReportedSelfFailure = false
+        #if os(iOS)
+            @PerceptionIgnored private var hasReportedSelfFailure = false
+        #endif
 
         init(xcode: XcodeStore) {
             self.xcode = xcode
@@ -91,13 +97,24 @@
         }
 
         private static var storageDirectory: URL {
-            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Devices", isDirectory: true)
+            AppDatabase.dataDirectory.appendingPathComponent("Devices", isDirectory: true)
         }
 
         private static var ddiStagingDirectory: URL {
-            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("DeveloperDiskImages", isDirectory: true)
+            #if os(macOS)
+                let caches = DarwinExtensionBackend.caches
+            #else
+                let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            #endif
+            return caches.appendingPathComponent("DeveloperDiskImages", isDirectory: true)
+        }
+
+        private static var hostName: String {
+            #if os(iOS)
+                UIDevice.current.name
+            #else
+                Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+            #endif
         }
 
         func attach(_ runtime: any ContainerRuntime) {
@@ -110,7 +127,7 @@
                 var values = URLResourceValues()
                 values.isExcludedFromBackup = true
                 try storage.setResourceValues(values)
-                let manager = try DarwinDeviceManager(storageDirectory: storage, hostName: UIDevice.current.name)
+                let manager = try DarwinDeviceManager(storageDirectory: storage, hostName: Self.hostName)
                 let listenerFD = try darwin.runtime.openDeviceSocket()
                 try manager.serve(listenerDescriptor: listenerFD)
                 if USBHelper.isAvailable {
@@ -181,70 +198,74 @@
         }
 
         func identifySelfDevice(swipDebugAuthorized: Bool = false) async throws {
-            guard let manager, selfDevice == nil, Self.supportsSelfDeviceViaSwipDebug else { return }
-            while let selfIdentification {
-                guard swipDebugAuthorized else { return try await selfIdentification.value }
-                _ = await selfIdentification.result
-                guard self.manager === manager, selfDevice == nil else { return }
-            }
-            isIdentifyingSelf = true
-            let task = Task {
-                defer {
-                    if self.manager === manager {
-                        isIdentifyingSelf = false
-                        selfIdentification = nil
+            #if os(iOS)
+                guard let manager, selfDevice == nil, Self.supportsSelfDeviceViaSwipDebug else { return }
+                while let selfIdentification {
+                    guard swipDebugAuthorized else { return try await selfIdentification.value }
+                    _ = await selfIdentification.result
+                    guard self.manager === manager, selfDevice == nil else { return }
+                }
+                isIdentifyingSelf = true
+                let task = Task {
+                    defer {
+                        if self.manager === manager {
+                            isIdentifyingSelf = false
+                            selfIdentification = nil
+                        }
+                    }
+                    do {
+                        if !swipDebugAuthorized {
+                            try await SwipDebug.checkAuthorization()
+                        }
+                        try Task.checkCancellation()
+                        installSelfDeviceDialer(on: manager)
+                        try await manager.identifySelfDevice()
+                        try Task.checkCancellation()
+                        devices = manager.devices
+                    } catch SwipDebugError.canceled {
+                        throw CancellationError()
+                    } catch SwipDebugError.localNetworkDenied {
+                        try Task.checkCancellation()
+                        localNetworkDenied = true
                     }
                 }
-                do {
-                    if !swipDebugAuthorized {
-                        try await SwipDebug.checkAuthorization()
+                selfIdentification = task
+                try await task.value
+            #endif
+        }
+
+        #if os(iOS)
+            private func installSelfDeviceDialer(on manager: DarwinDeviceManager) {
+                hasReportedSelfFailure = false
+                manager.setSelfDeviceDialer { [weak self, weak manager] in
+                    do {
+                        let device = try await SwipDebug.openDevice()
+                        await self?.selfDeviceDidOpen(on: manager)
+                        return device.rawValue
+                    } catch {
+                        await self?.selfDeviceDidFail(error, on: manager)
+                        throw error
                     }
-                    try Task.checkCancellation()
-                    installSelfDeviceDialer(on: manager)
-                    try await manager.identifySelfDevice()
-                    try Task.checkCancellation()
-                    devices = manager.devices
-                } catch SwipDebugError.canceled {
-                    throw CancellationError()
-                } catch SwipDebugError.localNetworkDenied {
-                    try Task.checkCancellation()
+                }
+            }
+
+            private func selfDeviceDidOpen(on manager: DarwinDeviceManager?) {
+                guard let manager, self.manager === manager else { return }
+                hasReportedSelfFailure = false
+            }
+
+            private func selfDeviceDidFail(_ error: any Error, on manager: DarwinDeviceManager?) {
+                guard let manager, self.manager === manager, selfDevice != nil, !hasReportedSelfFailure else { return }
+                if error is CancellationError { return }
+                if case SwipDebugError.canceled = error { return }
+                hasReportedSelfFailure = true
+                if case SwipDebugError.localNetworkDenied = error {
                     localNetworkDenied = true
+                    return
                 }
+                AlertState.report(String(localized: "Unable to Connect"), error: error)
             }
-            selfIdentification = task
-            try await task.value
-        }
-
-        private func installSelfDeviceDialer(on manager: DarwinDeviceManager) {
-            hasReportedSelfFailure = false
-            manager.setSelfDeviceDialer { [weak self, weak manager] in
-                do {
-                    let device = try await SwipDebug.openDevice()
-                    await self?.selfDeviceDidOpen(on: manager)
-                    return device.rawValue
-                } catch {
-                    await self?.selfDeviceDidFail(error, on: manager)
-                    throw error
-                }
-            }
-        }
-
-        private func selfDeviceDidOpen(on manager: DarwinDeviceManager?) {
-            guard let manager, self.manager === manager else { return }
-            hasReportedSelfFailure = false
-        }
-
-        private func selfDeviceDidFail(_ error: any Error, on manager: DarwinDeviceManager?) {
-            guard let manager, self.manager === manager, selfDevice != nil, !hasReportedSelfFailure else { return }
-            if error is CancellationError { return }
-            if case SwipDebugError.canceled = error { return }
-            hasReportedSelfFailure = true
-            if case SwipDebugError.localNetworkDenied = error {
-                localNetworkDenied = true
-                return
-            }
-            AlertState.report(String(localized: "Unable to Connect"), error: error)
-        }
+        #endif
 
         func resolve(_ selector: String, allowSelfKeyword: Bool = false) throws -> ManagedDevice {
             if allowSelfKeyword, selector == "self" {
@@ -440,14 +461,16 @@
         }
     }
 
-    nonisolated extension SwipDebugError {
-        var requiresSetup: Bool {
-            switch self {
-            case .notInstalled, .notRunning, .notAuthorized, .denied, .notReady: true
-            default: false
+    #if os(iOS)
+        nonisolated extension SwipDebugError {
+            var requiresSetup: Bool {
+                switch self {
+                case .notInstalled, .notRunning, .notAuthorized, .denied, .notReady: true
+                default: false
+                }
             }
         }
-    }
+    #endif
 
     nonisolated extension ManagedDevice {
         var marketingName: String? {

@@ -623,8 +623,8 @@ final nonisolated class OperationRegistry: @unchecked Sendable {
         }
     }
 
-    func register<Op: AppOperation>(_ operation: Op.Type) {
-        guard let cli = Op.cli else { return }
+    func register<Op: AppOperation>(_ operation: Op.Type, cli: CLICommandSpec? = Op.cli) {
+        guard let cli else { return }
         let entry = AnyRegisteredOperation(operation, cli: cli)
         lock.withLock {
             operations.removeAll { $0.cli.path == cli.path || $0.id == entry.id }

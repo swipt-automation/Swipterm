@@ -1,4 +1,4 @@
-#if DEBUG || SIDELOAD
+#if os(iOS) && (DEBUG || SIDELOAD)
     import AudioToolbox
     import AVFoundation
 

@@ -1,4 +1,4 @@
-#if JAILBREAK || DEBUG
+#if JAILBREAK || DEBUG || os(macOS)
     import Foundation
     import os
     import SwiptermKit
@@ -15,17 +15,23 @@
         private nonisolated static let logger = Logger(subsystem: bundleIdentifier, category: "command-line")
 
         private let services: AppServices
-        #if JAILBREAK
+        #if JAILBREAK || os(macOS)
             private var unixListener: (any DispatchSourceRead)?
         #endif
         #if DEBUG
             private var remoteServer: RemoteCommandServer?
         #endif
 
-        init(services: AppServices) {
+        init(services: AppServices) throws {
             self.services = services
-            #if JAILBREAK
-                startUnixListener()
+            #if os(macOS)
+                try startUnixListener()
+            #elseif JAILBREAK
+                do {
+                    try startUnixListener()
+                } catch {
+                    AlertState.report(String(localized: "Command Line Error"), error: error)
+                }
             #endif
             #if DEBUG
                 do {
@@ -36,36 +42,32 @@
             #endif
         }
 
-        #if JAILBREAK
-            private func startUnixListener() {
-                do {
-                    let descriptor = try CommandLineConnection.listen()
-                    let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .global())
-                    source.setEventHandler { @Sendable [self] in
-                        let connection = accept(descriptor, nil, nil)
-                        guard connection >= 0 else {
-                            if errno != EINTR, errno != EAGAIN, errno != ECONNABORTED {
-                                let code = errno
-                                Self.logger.error("accept: \(POSIXError.message(code), privacy: .public)")
-                            }
-                            return
+        #if JAILBREAK || os(macOS)
+            private func startUnixListener() throws {
+                let descriptor = try CommandLineConnection.listen()
+                let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .global())
+                source.setEventHandler { @Sendable [self] in
+                    let connection = accept(descriptor, nil, nil)
+                    guard connection >= 0 else {
+                        if errno != EINTR, errno != EAGAIN, errno != ECONNABORTED {
+                            let code = errno
+                            Self.logger.error("accept: \(POSIXError.message(code), privacy: .public)")
                         }
-                        DispatchQueue.global().async {
-                            do {
-                                try CommandLineConnection.configure(connection)
-                                let (request, descriptors) = try CommandLineConnection.receive(from: connection)
-                                Task { await self.serveUnix(request, descriptors: descriptors, over: connection) }
-                            } catch {
-                                Self.logger.error("receive request: \(error.diagnosticMessage, privacy: .public)")
-                                close(connection)
-                            }
+                        return
+                    }
+                    DispatchQueue.global().async {
+                        do {
+                            try CommandLineConnection.configure(connection)
+                            let (request, descriptors) = try CommandLineConnection.receive(from: connection)
+                            Task { await self.serveUnix(request, descriptors: descriptors, over: connection) }
+                        } catch {
+                            Self.logger.error("receive request: \(error.diagnosticMessage, privacy: .public)")
+                            close(connection)
                         }
                     }
-                    source.activate()
-                    unixListener = source
-                } catch {
-                    AlertState.report(String(localized: "Command Line Error"), error: error)
                 }
+                source.activate()
+                unixListener = source
             }
 
             private nonisolated func serveUnix(

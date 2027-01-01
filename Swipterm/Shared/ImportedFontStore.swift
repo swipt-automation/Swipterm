@@ -1,7 +1,9 @@
 import CoreText
 import Foundation
 import Perception
-import UIKit
+#if os(iOS)
+    import UIKit
+#endif
 
 @Perceptible
 final class ImportedFontStore {
@@ -16,12 +18,26 @@ final class ImportedFontStore {
         self.settings = settings
     }
 
+    static var systemFontFamilies: [String] {
+        #if os(iOS)
+            UIFont.familyNames
+        #else
+            CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []
+        #endif
+    }
+
     static func monospaceFontFamilies() -> [String] {
-        UIFont.familyNames
+        systemFontFamilies
             .filter { family in
-                UIFont.fontNames(forFamilyName: family).contains { name in
-                    UIFont(name: name, size: 12)?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true
-                }
+                #if os(iOS)
+                    return UIFont.fontNames(forFamilyName: family).contains { name in
+                        UIFont(name: name, size: 12)?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true
+                    }
+                #else
+                    let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+                    let faces = CTFontDescriptorCreateMatchingFontDescriptors(descriptor, nil) as? [CTFontDescriptor] ?? []
+                    return faces.contains { CTFontGetSymbolicTraits(CTFontCreateWithFontDescriptor($0, 12, nil)).contains(.traitMonoSpace) }
+                #endif
             }
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
@@ -122,7 +138,7 @@ nonisolated struct UnavailableFont: Identifiable, OperationFailure {
 }
 
 private actor ImportedFontFiles {
-    private let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Fonts", isDirectory: true)
+    private let directory = AppDatabase.dataDirectory.appendingPathComponent("Fonts", isDirectory: true)
 
     func load() throws -> ([ImportedFont], [UnavailableFont]) {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

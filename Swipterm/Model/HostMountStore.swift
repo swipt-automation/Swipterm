@@ -35,6 +35,14 @@ nonisolated struct HostMount: Equatable, Hashable, Identifiable, Sendable {
     var displayName: String?
     var bookmark: Data?
 
+    static var homeDirectory: String {
+        #if os(iOS)
+            "/var/mobile"
+        #else
+            NSHomeDirectory()
+        #endif
+    }
+
     static var allowsArbitraryPaths: Bool {
         #if DEBUG || SIDELOAD
             UnsandboxedPlatform.isActive
@@ -77,9 +85,9 @@ nonisolated struct HostMount: Equatable, Hashable, Identifiable, Sendable {
         guard !trimmed.isEmpty else { return nil }
         let expanded: String
         if trimmed == "~" {
-            expanded = "/var/mobile"
+            expanded = homeDirectory
         } else if trimmed.hasPrefix("~/") {
-            expanded = "/var/mobile/" + trimmed.dropFirst(2)
+            expanded = homeDirectory + "/" + trimmed.dropFirst(2)
         } else {
             expanded = trimmed
         }

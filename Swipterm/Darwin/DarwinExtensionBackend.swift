@@ -28,47 +28,63 @@
         }
     }
 
-    /// Runs containers in app extensions, for devices that aren’t jailbroken.
-    nonisolated struct DarwinExtensionBackend {
-        private let launcher = DarwinExtensionLauncher()
+    #if os(iOS)
+        /// Runs containers in app extensions, for devices that aren’t jailbroken.
+        nonisolated struct DarwinExtensionBackend {
+            private let launcher = DarwinExtensionLauncher()
 
-        var configurationFailure: DarwinExtensionError? {
-            if launcher == nil {
-                return .missingExtension
+            var configurationFailure: DarwinExtensionError? {
+                if launcher == nil {
+                    return .missingExtension
+                }
+                if AppSigning.appGroups.isEmpty {
+                    return .missingAppGroup
+                }
+                guard let appGroup = AppSigning.appGroup else {
+                    return .inaccessibleAppGroups(AppSigning.appGroups)
+                }
+                if AppSigning.workerAppGroups.isEmpty {
+                    return .missingWorkerAppGroup(AppSigning.appGroups)
+                }
+                if !AppSigning.workerAppGroups.contains(appGroup.identifier) {
+                    return .appGroupMismatch(app: AppSigning.appGroups, worker: AppSigning.workerAppGroups)
+                }
+                return nil
             }
-            if AppSigning.appGroups.isEmpty {
-                return .missingAppGroup
-            }
-            guard let appGroup = AppSigning.appGroup else {
-                return .inaccessibleAppGroups(AppSigning.appGroups)
-            }
-            if AppSigning.workerAppGroups.isEmpty {
-                return .missingWorkerAppGroup(AppSigning.appGroups)
-            }
-            if !AppSigning.workerAppGroups.contains(appGroup.identifier) {
-                return .appGroupMismatch(app: AppSigning.appGroups, worker: AppSigning.workerAppGroups)
-            }
-            return nil
-        }
 
-        @MainActor
-        func requireConfiguration() throws {
-            if let configurationFailure { throw configurationFailure }
-            guard DeveloperCertificateStore.shared.isConfigured else { throw DarwinExtensionError.missingCertificate }
-        }
+            @MainActor
+            func requireConfiguration() throws {
+                if let configurationFailure { throw configurationFailure }
+                guard DeveloperCertificateStore.shared.isConfigured else { throw DarwinExtensionError.missingCertificate }
+            }
 
-        func makeWorkers() throws -> DarwinWorkers {
-            if let configurationFailure { throw configurationFailure }
-            return DarwinWorkers(
-                launcher: launcher!,
-                jit: ExtensionJIT.shared,
-                jitHistory: Self.caches.appendingPathComponent("DarwinJITHistory")
-            )
-        }
+            func makeWorkers() throws -> DarwinWorkers {
+                if let configurationFailure { throw configurationFailure }
+                return DarwinWorkers(
+                    launcher: launcher!,
+                    jit: ExtensionJIT.shared,
+                    jitHistory: Self.caches.appendingPathComponent("DarwinJITHistory")
+                )
+            }
 
-        static var caches: URL {
-            AppSigning.appGroup?.containerURL.appendingPathComponent("Library/Caches", isDirectory: true)
-                ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            static var caches: URL {
+                AppSigning.appGroup?.containerURL.appendingPathComponent("Library/Caches", isDirectory: true)
+                    ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            }
         }
-    }
+    #else
+        nonisolated enum DarwinExtensionBackend {
+            static var caches: URL {
+                AppDatabase.dataDirectory.appendingPathComponent("Caches", isDirectory: true)
+            }
+
+            var configurationFailure: DarwinExtensionError? {
+                switch self {}
+            }
+
+            func requireConfiguration() async throws {
+                switch self {}
+            }
+        }
+    #endif
 #endif

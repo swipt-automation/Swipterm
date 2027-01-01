@@ -45,8 +45,8 @@ nonisolated enum MountOperations {
     static func hostDirectoryDefaults(caller: HostCommands.Caller) -> [(value: String, description: String)] {
         let fm = FileManager.default
         var defaults: [(String, String)] = [
-            ("/var/mobile/Documents", "Host Documents"),
-            ("/var/mobile", "Host home directory"),
+            (HostMount.homeDirectory + "/Documents", "Host Documents"),
+            (HostMount.homeDirectory, "Host home directory"),
         ]
         if let root = JailbreakRoot.directory {
             defaults.append((root, "Jailbreak root"))

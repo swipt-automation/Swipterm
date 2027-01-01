@@ -1,8 +1,9 @@
 import Foundation
-import GhosttyTerminal
-import GhosttyTheme
 import SwiptermKit
-import UIKit
+#if os(iOS)
+    import GhosttyTerminal
+    import GhosttyTheme
+#endif
 
 nonisolated enum AppearanceOperations {
     static func registerAll(on registry: OperationRegistry) {
@@ -23,7 +24,9 @@ nonisolated enum AppearanceOperations {
             defaultSubcommand: "get"
         ))
         registry.register(ThemeGetOperation.self)
-        registry.register(ThemeListOperation.self)
+        #if os(iOS)
+            registry.register(ThemeListOperation.self)
+        #endif
         registry.register(ThemeSetOperation.self)
 
         registry.registerGroup(CLIGroupSpec(
@@ -40,33 +43,49 @@ nonisolated enum AppearanceOperations {
 
     @MainActor
     static func validateGhosttyConfiguration(services: AppServices) -> [String] {
-        var issues: [String] = []
         let settings = services.settings
-        let appearance: TerminalTheme
-        do {
-            appearance = try TerminalAppearance.theme(settings)
-        } catch {
-            issues.append(error.diagnosticMessage)
-            appearance = .default
-        }
-        let probe = TerminalViewState(
-            configSource: .none,
-            theme: appearance,
-            terminalConfiguration: TerminalAppearance.fontConfiguration(settings)
-        )
-        if let issue = probe.controller.lastConfigurationIssue,
-           !issue.isEmpty,
-           !issues.contains(issue)
-        {
-            issues.append(issue)
-        }
-        if let activeIssue = services.sessionManager?.configurationIssue,
-           !activeIssue.isEmpty,
-           !issues.contains(activeIssue)
-        {
-            issues.append(activeIssue)
-        }
-        return issues
+        #if os(iOS)
+            var issues: [String] = []
+            let appearance: TerminalTheme
+            do {
+                appearance = try TerminalAppearance.theme(settings)
+            } catch {
+                issues.append(error.diagnosticMessage)
+                appearance = .default
+            }
+            let probe = TerminalViewState(
+                configSource: .none,
+                theme: appearance,
+                terminalConfiguration: TerminalAppearance.fontConfiguration(settings)
+            )
+            if let issue = probe.controller.lastConfigurationIssue,
+               !issue.isEmpty,
+               !issues.contains(issue)
+            {
+                issues.append(issue)
+            }
+            if let activeIssue = services.sessionManager?.configurationIssue,
+               !activeIssue.isEmpty,
+               !issues.contains(activeIssue)
+            {
+                issues.append(activeIssue)
+            }
+            return issues
+        #else
+            let configurations: [(theme: String, config: String, title: String.LocalizationValue)] = [
+                (settings.lightTheme, settings.lightConfig, "Light Custom Configuration"),
+                (settings.darkTheme, settings.darkConfig, "Dark Custom Configuration"),
+            ]
+            return configurations.compactMap { theme, config, title in
+                guard theme.isEmpty else { return nil }
+                do {
+                    _ = try TerminalAppearance.options(in: config, title: title)
+                    return nil
+                } catch {
+                    return error.diagnosticMessage
+                }
+            }
+        #endif
     }
 }
 
@@ -314,7 +333,7 @@ nonisolated struct FontUseOperation: AppOperation {
         }
         try await context.services.fonts.bootstrap()
         let resolved: String = try await MainActor.run {
-            let candidates = context.services.fonts.fonts.map(\.familyName) + UIFont.familyNames
+            let candidates = context.services.fonts.fonts.map(\.familyName) + ImportedFontStore.systemFontFamilies
             guard let matched = candidates.first(where: { $0.caseInsensitiveCompare(requested) == .orderedSame }) else {
                 throw OperationError(.notFound, "font family not found: \(requested)")
             }
@@ -500,93 +519,95 @@ nonisolated struct ThemeGetOperation: AppOperation {
     }
 }
 
-nonisolated struct ThemeListOperation: AppOperation {
-    static let id = "theme.list"
+#if os(iOS)
+    nonisolated struct ThemeListOperation: AppOperation {
+        static let id = "theme.list"
 
-    static let cli: CLICommandSpec? = CLICommandSpec(
-        path: ["theme", "list"],
-        aliases: ["ls"],
-        summary: "List available Ghostty terminal themes",
-        options: [
-            CLIOption(long: "light", kind: .flag, description: "Show only light themes"),
-            CLIOption(long: "dark", kind: .flag, description: "Show only dark themes"),
-        ]
-    )
+        static let cli: CLICommandSpec? = CLICommandSpec(
+            path: ["theme", "list"],
+            aliases: ["ls"],
+            summary: "List available Ghostty terminal themes",
+            options: [
+                CLIOption(long: "light", kind: .flag, description: "Show only light themes"),
+                CLIOption(long: "dark", kind: .flag, description: "Show only dark themes"),
+            ]
+        )
 
-    struct Input: Sendable {
-        var scheme: AppearanceScheme?
-    }
-
-    struct Entry: Codable, Sendable, Equatable {
-        let name: String
-        let scheme: AppearanceScheme
-        let background: String
-        let foreground: String
-        let isSelected: Bool
-    }
-
-    struct Output: OperationOutput, Equatable {
-        let themes: [Entry]
-
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(themes)
+        struct Input: Sendable {
+            var scheme: AppearanceScheme?
         }
 
-        func renderText(context _: OperationTextContext) -> String {
-            guard !themes.isEmpty else { return "" }
-            var rows = [["NAME", "SCHEME", "BG", "FG", "STATUS"]]
-            for theme in themes {
-                rows.append([
-                    theme.name,
-                    theme.scheme.rawValue,
-                    "#\(theme.background)",
-                    "#\(theme.foreground)",
-                    theme.isSelected ? "active" : "",
-                ])
+        struct Entry: Codable, Sendable, Equatable {
+            let name: String
+            let scheme: AppearanceScheme
+            let background: String
+            let foreground: String
+            let isSelected: Bool
+        }
+
+        struct Output: OperationOutput, Equatable {
+            let themes: [Entry]
+
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.singleValueContainer()
+                try container.encode(themes)
             }
-            return HostCommands.table(rows)
-        }
-    }
 
-    static func parseInput(_ parsed: ParsedCommand, context _: OperationParseContext) async throws -> Input {
-        let light = parsed.flag("light")
-        let dark = parsed.flag("dark")
-        if light, dark {
-            throw OperationError(.invalidArgument, "--light and --dark cannot be combined")
-        }
-        if light { return Input(scheme: .light) }
-        if dark { return Input(scheme: .dark) }
-        return Input(scheme: nil)
-    }
-
-    static func perform(_ input: Input, context: OperationContext) async throws -> Output {
-        let (activeLight, activeDark) = await MainActor.run {
-            (context.services.settings.lightTheme, context.services.settings.darkTheme)
-        }
-        let entries = GhosttyThemeCatalog.allThemes
-            .filter { theme in
-                switch input.scheme {
-                case nil: true
-                case .light: !theme.isDark
-                case .dark: theme.isDark
+            func renderText(context _: OperationTextContext) -> String {
+                guard !themes.isEmpty else { return "" }
+                var rows = [["NAME", "SCHEME", "BG", "FG", "STATUS"]]
+                for theme in themes {
+                    rows.append([
+                        theme.name,
+                        theme.scheme.rawValue,
+                        "#\(theme.background)",
+                        "#\(theme.foreground)",
+                        theme.isSelected ? "active" : "",
+                    ])
                 }
+                return HostCommands.table(rows)
             }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            .map { theme in
-                let scheme: AppearanceScheme = theme.isDark ? .dark : .light
-                let selected = theme.isDark ? (theme.name == activeDark) : (theme.name == activeLight)
-                return Entry(
-                    name: theme.name,
-                    scheme: scheme,
-                    background: theme.background,
-                    foreground: theme.foreground,
-                    isSelected: selected
-                )
+        }
+
+        static func parseInput(_ parsed: ParsedCommand, context _: OperationParseContext) async throws -> Input {
+            let light = parsed.flag("light")
+            let dark = parsed.flag("dark")
+            if light, dark {
+                throw OperationError(.invalidArgument, "--light and --dark cannot be combined")
             }
-        return Output(themes: entries)
+            if light { return Input(scheme: .light) }
+            if dark { return Input(scheme: .dark) }
+            return Input(scheme: nil)
+        }
+
+        static func perform(_ input: Input, context: OperationContext) async throws -> Output {
+            let (activeLight, activeDark) = await MainActor.run {
+                (context.services.settings.lightTheme, context.services.settings.darkTheme)
+            }
+            let entries = GhosttyThemeCatalog.allThemes
+                .filter { theme in
+                    switch input.scheme {
+                    case nil: true
+                    case .light: !theme.isDark
+                    case .dark: theme.isDark
+                    }
+                }
+                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                .map { theme in
+                    let scheme: AppearanceScheme = theme.isDark ? .dark : .light
+                    let selected = theme.isDark ? (theme.name == activeDark) : (theme.name == activeLight)
+                    return Entry(
+                        name: theme.name,
+                        scheme: scheme,
+                        background: theme.background,
+                        foreground: theme.foreground,
+                        isSelected: selected
+                    )
+                }
+            return Output(themes: entries)
+        }
     }
-}
+#endif
 
 nonisolated struct ThemeSetOperation: AppOperation {
     static let id = "theme.set"
@@ -603,17 +624,19 @@ nonisolated struct ThemeSetOperation: AppOperation {
                 let prior = context.words.dropLast()
                 let nonFlags = prior.filter { !$0.hasPrefix("-") }
                 guard nonFlags.isEmpty else { return [] }
-                let wantsLight = prior.contains("--light")
-                let wantsDark = prior.contains("--dark")
                 var items: [(String, String)] = [
                     ("default", "Restore default theme"),
                     ("custom", "Use custom Ghostty configuration"),
                 ]
-                for theme in GhosttyThemeCatalog.allThemes.sorted(by: { $0.name < $1.name }) {
-                    if wantsLight, !wantsDark, theme.isDark { continue }
-                    if wantsDark, !wantsLight, !theme.isDark { continue }
-                    items.append((theme.name, theme.isDark ? "Dark theme" : "Light theme"))
-                }
+                #if os(iOS)
+                    let wantsLight = prior.contains("--light")
+                    let wantsDark = prior.contains("--dark")
+                    for theme in GhosttyThemeCatalog.allThemes.sorted(by: { $0.name < $1.name }) {
+                        if wantsLight, !wantsDark, theme.isDark { continue }
+                        if wantsDark, !wantsLight, !theme.isDark { continue }
+                        items.append((theme.name, theme.isDark ? "Dark theme" : "Light theme"))
+                    }
+                #endif
                 return items.filter { $0.0.lowercased().hasPrefix(context.current.lowercased()) }
             }),
         ]
@@ -661,27 +684,31 @@ nonisolated struct ThemeSetOperation: AppOperation {
                 return ThemeStatusOutput.capture(from: settings)
             }
 
-            let catalogMatch = GhosttyThemeCatalog.theme(named: trimmed)
-                ?? GhosttyThemeCatalog.allThemes.first { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
-            guard let matched = catalogMatch else {
-                throw OperationError(.notFound, "unknown Ghostty theme: \(trimmed)")
-            }
-            if input.applyLight == nil, input.applyDark == nil {
-                context.decision("auto_scheme", outcome: matched.isDark ? "dark" : "light")
-                if matched.isDark {
-                    try settings.setDarkTheme(matched.name)
+            #if os(iOS)
+                let catalogMatch = GhosttyThemeCatalog.theme(named: trimmed)
+                    ?? GhosttyThemeCatalog.allThemes.first { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+                guard let matched = catalogMatch else {
+                    throw OperationError(.notFound, "unknown Ghostty theme: \(trimmed)")
+                }
+                if input.applyLight == nil, input.applyDark == nil {
+                    context.decision("auto_scheme", outcome: matched.isDark ? "dark" : "light")
+                    if matched.isDark {
+                        try settings.setDarkTheme(matched.name)
+                    } else {
+                        try settings.setLightTheme(matched.name)
+                    }
                 } else {
-                    try settings.setLightTheme(matched.name)
+                    if input.applyLight == true {
+                        try settings.setLightTheme(matched.name)
+                    }
+                    if input.applyDark == true {
+                        try settings.setDarkTheme(matched.name)
+                    }
                 }
-            } else {
-                if input.applyLight == true {
-                    try settings.setLightTheme(matched.name)
-                }
-                if input.applyDark == true {
-                    try settings.setDarkTheme(matched.name)
-                }
-            }
-            return ThemeStatusOutput.capture(from: settings)
+                return ThemeStatusOutput.capture(from: settings)
+            #else
+                throw OperationError(.unsupportedPlatform, "Ghostty themes are not available on this host")
+            #endif
         }
     }
 }

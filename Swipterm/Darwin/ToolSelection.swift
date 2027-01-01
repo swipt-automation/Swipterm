@@ -2,7 +2,9 @@
     import Foundation
     import SwiptermDarwin
     import SwiptermKit
-    import UIKit
+    #if os(iOS)
+        import UIKit
+    #endif
 
     nonisolated struct ToolGroup: Sendable {
         let name: String
@@ -70,34 +72,38 @@
     nonisolated extension HostCommands {
         @MainActor
         func requestToolInstallation(_ invocation: HostCommandInvocation) async throws -> Int32 {
-            guard invocation.arguments.count == 2,
-                  let id = invocation.environment["TERM_SESSION_ID"].flatMap(UUID.init(uuidString:)),
-                  let sessionManager, sessionManager.activeSessionID == id,
-                  UIApplication.shared.applicationState == .active,
-                  let container = system.runtime as? DarwinContainerRuntime
-            else { return 1 }
-            let group = invocation.arguments[0]
-            let command = invocation.arguments[1]
-            let formula: String?
-            if group == "xcode" {
-                guard !xcode.isInstalling else { return 1 }
-                formula = nil
-            } else {
-                guard let tool = try await container.toolGroups().first(where: { $0.name == group }),
-                      tool.selection == "auto", tool.active == nil
+            #if os(iOS)
+                guard invocation.arguments.count == 2,
+                      let id = invocation.environment["TERM_SESSION_ID"].flatMap(UUID.init(uuidString:)),
+                      let sessionManager, sessionManager.activeSessionID == id,
+                      UIApplication.shared.applicationState == .active,
+                      let container = system.runtime as? DarwinContainerRuntime
                 else { return 1 }
-                formula = tool.formula
-            }
-            let request = ToolInstallationRequest(sessionID: id, command: command, formula: formula)
-            guard sessionManager.pendingToolInstallation == nil, sessionManager.activeSessionID == id,
-                  UIApplication.shared.applicationState == .active else { return 1 }
-            if let shortcut = request.shortcut, sessionManager.sessions.contains(where: {
-                $0.shortcut?.command == shortcut.command && ($0.phase == .starting || $0.phase == .running)
-            }) {
+                let group = invocation.arguments[0]
+                let command = invocation.arguments[1]
+                let formula: String?
+                if group == "xcode" {
+                    guard !xcode.isInstalling else { return 1 }
+                    formula = nil
+                } else {
+                    guard let tool = try await container.toolGroups().first(where: { $0.name == group }),
+                          tool.selection == "auto", tool.active == nil
+                    else { return 1 }
+                    formula = tool.formula
+                }
+                let request = ToolInstallationRequest(sessionID: id, command: command, formula: formula)
+                guard sessionManager.pendingToolInstallation == nil, sessionManager.activeSessionID == id,
+                      UIApplication.shared.applicationState == .active else { return 1 }
+                if let shortcut = request.shortcut, sessionManager.sessions.contains(where: {
+                    $0.shortcut?.command == shortcut.command && ($0.phase == .starting || $0.phase == .running)
+                }) {
+                    return 0
+                }
+                sessionManager.pendingToolInstallation = request
                 return 0
-            }
-            sessionManager.pendingToolInstallation = request
-            return 0
+            #else
+                return 1
+            #endif
         }
     }
 #endif

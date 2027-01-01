@@ -1,7 +1,6 @@
 #if DEBUG || SIDELOAD
     import Foundation
     import SwiptermDarwin
-    import UIKit
     import UniformTypeIdentifiers
 
     final nonisolated class DarwinPasteboard: @unchecked Sendable {
@@ -66,20 +65,14 @@
             let response: Data
             switch arguments.first {
             case "count":
-                response = Data(String(UIPasteboard.general.changeCount).utf8)
+                response = Data(String(clipboard.changeCount).utf8)
             case "types":
-                let types = UIPasteboard.general.types(forItemSet: nil) ?? []
-                response = try PropertyListSerialization.data(fromPropertyList: types, format: .binary, options: 0)
+                response = try PropertyListSerialization.data(fromPropertyList: clipboard.itemTypes, format: .binary, options: 0)
             case "read" where arguments.count == 2:
                 guard let data = try content(ofType: arguments[1]) else { return 1 }
                 response = data
             case "read" where arguments.count == 3:
-                guard let index = Int(arguments[2]), (0 ..< UIPasteboard.general.numberOfItems).contains(index),
-                      let data = UIPasteboard.general.data(
-                          forPasteboardType: arguments[1],
-                          inItemSet: IndexSet(integer: index)
-                      )?.first
-                else { return 1 }
+                guard let index = Int(arguments[2]), let data = clipboard.data(ofType: arguments[1], inItem: index) else { return 1 }
                 response = data
             case "write":
                 let value = try await PropertyListSerialization.propertyList(from: Self.input(of: invocation), format: nil)
@@ -145,7 +138,7 @@
         private func content(ofType type: String) throws -> Data? {
             type == UTType.utf8PlainText.identifier
                 ? try clipboard.read(mime: "text/plain;charset=utf-8")
-                : UIPasteboard.general.data(forPasteboardType: type)
+                : clipboard.data(ofType: type)
         }
 
         private static func input(of invocation: HostCommandInvocation) async throws -> Data {

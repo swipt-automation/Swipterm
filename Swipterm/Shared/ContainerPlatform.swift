@@ -7,7 +7,13 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
 
     static let macOSSupport: (any MacOSSupport)? = {
         #if DEBUG || SIDELOAD
-            return DarwinSupport.shared
+            #if os(macOS)
+                switch MacOSBackend.configured {
+                case .worker, .runner: return DarwinSupport.shared
+                }
+            #else
+                return DarwinSupport.shared
+            #endif
         #else
             return nil
         #endif
@@ -21,19 +27,30 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
             case .linux:
                 return true
             case .macOS:
-                if #available(iOS 26, *) {
-                    return DarwinSupport.shared?.extensions != nil
-                }
+                #if os(iOS)
+                    if #available(iOS 26, *) {
+                        return DarwinSupport.shared?.extensions != nil
+                    }
+                #endif
                 return false
             }
         }
 
         var supportsSwipDebug: Bool {
-            #if JAILBREAK
+            #if JAILBREAK || !os(iOS)
                 return false
             #else
                 guard #available(iOS 17, *), !UnsandboxedPlatform.isActive else { return false }
                 return supportsJIT
+            #endif
+        }
+
+        var supportsPagePreparation: Bool {
+            #if JAILBREAK || !os(iOS)
+                return false
+            #else
+                guard self == .macOS, #available(iOS 17, *), !UnsandboxedPlatform.isActive else { return false }
+                return DarwinSupport.shared?.extensions != nil
             #endif
         }
     #endif
@@ -59,6 +76,16 @@ nonisolated enum ContainerPlatform: String, Codable, Sendable {
     var hasDisk: Bool {
         self == .linux
     }
+}
+
+/// What runs the programs of macOS containers.
+nonisolated enum MacOSBackend: String, Sendable {
+    case worker
+    case runner
+
+    #if os(macOS)
+        static let configured = ProcessInfo.processInfo.environment["SWIPTERM_DARWIN_BACKEND"].flatMap(Self.init) ?? .worker
+    #endif
 }
 
 /// How a macOS container stores its files.
@@ -93,6 +120,7 @@ nonisolated enum MacOSStorage: Sendable {
 }
 
 nonisolated protocol MacOSSupport: Sendable {
+    var backend: MacOSBackend { get }
     var storage: MacOSStorage { get }
 
     func createVolume(at url: URL) async throws

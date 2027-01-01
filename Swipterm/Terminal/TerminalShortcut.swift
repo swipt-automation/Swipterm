@@ -1,5 +1,7 @@
 import Foundation
-import UIKit
+#if os(iOS)
+    import UIKit
+#endif
 
 nonisolated struct TerminalShortcut: Codable, Hashable, Identifiable, Sendable {
     var id = UUID()
@@ -34,9 +36,13 @@ extension TerminalShortcut {
         var suggestions: [TerminalShortcut] = []
         #if DEBUG || SIDELOAD
             if UnsandboxedPlatform.isActive, HostExecution.defaultShell() != nil {
-                let icon = await MainActor.run {
-                    UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-                }
+                #if os(iOS)
+                    let icon = await MainActor.run {
+                        UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+                    }
+                #else
+                    let icon = "desktopcomputer"
+                #endif
                 suggestions.append(TerminalShortcut(name: "Host", command: "swipterm host", icon: icon))
             }
         #endif

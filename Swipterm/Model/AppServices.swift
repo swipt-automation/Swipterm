@@ -26,7 +26,7 @@ final class AppServices {
         let certificates: DeveloperCertificateStore
     #endif
 
-    #if JAILBREAK || DEBUG
+    #if JAILBREAK || DEBUG || os(macOS)
         private var commandLine: CommandLineServer?
     #endif
 
@@ -100,8 +100,8 @@ final class AppServices {
         host.sessionManager = sessionManager
         host.services = self
         Self.shared = self
-        #if JAILBREAK || DEBUG
-            commandLine = CommandLineServer(services: self)
+        #if JAILBREAK || DEBUG || os(macOS)
+            commandLine = try CommandLineServer(services: self)
         #endif
     }
 

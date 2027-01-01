@@ -1,10 +1,12 @@
-import Combine
 import Foundation
-import GhosttyTerminal
-import GhosttyTheme
 import Perception
 import SwiptermKit
-import UserNotifications
+#if os(iOS)
+    import Combine
+    import GhosttyTerminal
+    import GhosttyTheme
+    import UserNotifications
+#endif
 
 nonisolated struct TerminalFailure: LocalizedError {
     let errorDescription: String?
@@ -13,7 +15,9 @@ nonisolated struct TerminalFailure: LocalizedError {
 @Perceptible
 final class TerminalSession: Identifiable {
     private nonisolated static let outputDrainTimeout: TimeInterval = 1
-    private nonisolated static let maxSurfaceReadRows = 1_000_000
+    #if os(iOS)
+        private nonisolated static let maxSurfaceReadRows = 1_000_000
+    #endif
 
     nonisolated struct Identifier: Codable, Hashable, Sendable {
         let id: UUID
@@ -67,8 +71,10 @@ final class TerminalSession: Identifiable {
     let configuredTitle: String?
     let initialWorkingDirectory: String?
     let command: String?
-    let state: TerminalViewState
-    let extras: TerminalExtras
+    #if os(iOS)
+        let state: TerminalViewState
+        let extras: TerminalExtras
+    #endif
     let search: TerminalSearch
 
     private(set) var phase: Phase = .starting
@@ -89,8 +95,10 @@ final class TerminalSession: Identifiable {
     @PerceptionIgnored private var startTask: Task<Void, any Error>?
     @PerceptionIgnored private var cleanExitCloseTask: Task<Void, Never>?
     @PerceptionIgnored private var isClosed = false
-    @PerceptionIgnored private var hadAttachedSurface = false
-    @PerceptionIgnored private var cancellables: Set<AnyCancellable> = []
+    #if os(iOS)
+        @PerceptionIgnored private var hadAttachedSurface = false
+        @PerceptionIgnored private var cancellables: Set<AnyCancellable> = []
+    #endif
 
     init(
         number: Int,
@@ -128,20 +136,24 @@ final class TerminalSession: Identifiable {
 
         let session = Self.makeInMemorySession(relay: relay, headless: headless)
         inMemorySession = session
-        let configured = TerminalAppearance.makeState(session: session, settings: manager.services.settings)
-        state = configured.state
-        if let issue = configured.issue {
-            manager.configurationIssue = issue
-        }
-        extras = TerminalExtras(state: state)
-        headless.setRepliesEnabled(state.surface == nil)
-        weak var weakSession: TerminalSession?
-        search = TerminalSearch(
-            terminal: state,
-            prepareSurface: { weakSession?.drainPendingSurfaceOutput() },
-            headlessMatchCount: { [headless] needle in headless.searchMatchCount(for: needle) }
-        )
-        weakSession = self
+        #if os(iOS)
+            let configured = TerminalAppearance.makeState(session: session, settings: manager.services.settings)
+            state = configured.state
+            if let issue = configured.issue {
+                manager.configurationIssue = issue
+            }
+            extras = TerminalExtras(state: state)
+            headless.setRepliesEnabled(state.surface == nil)
+            weak var weakSession: TerminalSession?
+            search = TerminalSearch(
+                terminal: state,
+                prepareSurface: { weakSession?.drainPendingSurfaceOutput() },
+                headlessMatchCount: { [headless] needle in headless.searchMatchCount(for: needle) }
+            )
+            weakSession = self
+        #else
+            search = TerminalSearch(matchCount: { [headless] query in headless.searchMatchCount(for: query) })
+        #endif
 
         headless.onMetadataChange = { [weak self] newTitle, newDirectory in
             Task { @MainActor [weak self] in
@@ -154,43 +166,49 @@ final class TerminalSession: Identifiable {
                 }
             }
         }
-        extras.onDesktopNotification = { [weak self] title, body in
-            self?.postSystemNotification(title: title, body: body)
-        }
-        extras.onOpenURL = { [weak self] urlString, _ in
-            self?.openURL(urlString)
-        }
-        extras.onPasteConfirmation = { [weak self] request in
-            self?.manager.pendingPasteConfirmation = request
-        }
-        extras.onAttachSurface = { [weak self] _ in
-            self?.surfaceDidAttach()
-        }
-        extras.onDetachSurface = { [weak self] in
-            self?.surfaceDidDetach()
-        }
-        NotificationCenter.default.publisher(for: AppSettings.terminalAppearanceDidChange)
-            .sink { [weak self] _ in self?.applySettings() }
-            .store(in: &cancellables)
+        #if os(iOS)
+            extras.onDesktopNotification = { [weak self] title, body in
+                self?.postSystemNotification(title: title, body: body)
+            }
+            extras.onOpenURL = { [weak self] urlString, _ in
+                self?.openURL(urlString)
+            }
+            extras.onPasteConfirmation = { [weak self] request in
+                self?.manager.pendingPasteConfirmation = request
+            }
+            extras.onAttachSurface = { [weak self] _ in
+                self?.surfaceDidAttach()
+            }
+            extras.onDetachSurface = { [weak self] in
+                self?.surfaceDidDetach()
+            }
+            NotificationCenter.default.publisher(for: AppSettings.terminalAppearanceDidChange)
+                .sink { [weak self] _ in self?.applySettings() }
+                .store(in: &cancellables)
+        #endif
     }
 
     private static func makeInMemorySession(
         relay: TerminalRelay,
         headless: HeadlessTerminalBuffer
     ) -> InMemoryTerminalSession {
-        let session = InMemoryTerminalSession(
-            write: { data in
-                relay.sendInput(data)
-            },
-            resize: { viewport in
-                relay.resize(columns: viewport.columns, rows: viewport.rows)
-                headless.resize(columns: Int(viewport.columns), rows: Int(viewport.rows))
+        #if os(iOS)
+            let session = InMemoryTerminalSession(
+                write: { data in
+                    relay.sendInput(data)
+                },
+                resize: { viewport in
+                    relay.resize(columns: viewport.columns, rows: viewport.rows)
+                    headless.resize(columns: Int(viewport.columns), rows: Int(viewport.rows))
+                }
+            )
+            session.setOutputBacklogHandler(highWater: 4 << 20, lowWater: 1 << 20) { isBacklogged in
+                relay.setOutputBacklogged(isBacklogged)
             }
-        )
-        session.setOutputBacklogHandler(highWater: 4 << 20, lowWater: 1 << 20) { isBacklogged in
-            relay.setOutputBacklogged(isBacklogged)
-        }
-        return session
+            return session
+        #else
+            return InMemoryTerminalSession()
+        #endif
     }
 
     var identifier: Identifier {
@@ -198,10 +216,12 @@ final class TerminalSession: Identifiable {
     }
 
     var title: String {
-        let liveTitle = extras.title.trimmingCharacters(in: .whitespaces)
-        if !liveTitle.isEmpty {
-            return liveTitle
-        }
+        #if os(iOS)
+            let liveTitle = extras.title.trimmingCharacters(in: .whitespaces)
+            if !liveTitle.isEmpty {
+                return liveTitle
+            }
+        #endif
         let fallbackTitle = (headlessTitle.isEmpty ? headless.currentTitle : headlessTitle)
             .trimmingCharacters(in: .whitespaces)
         if !fallbackTitle.isEmpty {
@@ -217,9 +237,11 @@ final class TerminalSession: Identifiable {
     }
 
     var workingDirectory: String? {
-        if let liveDirectory = extras.workingDirectory, !liveDirectory.isEmpty {
-            return liveDirectory
-        }
+        #if os(iOS)
+            if let liveDirectory = extras.workingDirectory, !liveDirectory.isEmpty {
+                return liveDirectory
+            }
+        #endif
         if let fallbackDirectory = headlessWorkingDirectory ?? headless.currentWorkingDirectory,
            !fallbackDirectory.isEmpty
         {
@@ -311,7 +333,9 @@ final class TerminalSession: Identifiable {
         startTask = nil
         isClosed = false
         hasVisibleOutput = false
-        hadAttachedSurface = false
+        #if os(iOS)
+            hadAttachedSurface = false
+        #endif
         initialInput = configuredInitialInput
         headlessTitle = ""
         headlessWorkingDirectory = nil
@@ -319,10 +343,12 @@ final class TerminalSession: Identifiable {
         headless.reset(columns: Int(currentSize.columns), rows: Int(currentSize.rows))
         let nextSession = Self.makeInMemorySession(relay: relay, headless: headless)
         inMemorySession = nextSession
-        state.terminalDidChangeTitle("")
-        state.terminalDidChangeWorkingDirectory("")
-        state.configuration = TerminalSurfaceOptions(backend: .inMemory(nextSession))
-        headless.setRepliesEnabled(state.surface == nil)
+        #if os(iOS)
+            state.terminalDidChangeTitle("")
+            state.terminalDidChangeWorkingDirectory("")
+            state.configuration = TerminalSurfaceOptions(backend: .inMemory(nextSession))
+            headless.setRepliesEnabled(state.surface == nil)
+        #endif
         search.clear()
         beginStart()
     }
@@ -443,47 +469,55 @@ final class TerminalSession: Identifiable {
 
     func readText(scope: TextScope = .screen) -> String {
         let raw: String
-        if let surface = state.surface {
-            Trace.decision("read_backend", outcome: "ghostty_surface")
-            drainPendingSurfaceOutput()
-            let columns = Int(state.surfaceSize?.columns ?? relay.size.columns)
-            let rows = Int(state.surfaceSize?.rows ?? relay.size.rows)
-            switch scope {
-            case .screen:
-                if columns > 0, rows > 0,
-                   let cellText = surface.readCells(0 ... (rows * columns - 1), columns: columns, viewport: true)
-                {
-                    raw = Self.trimTrailingEmptyLines(cellText.text)
-                } else if let viewport = inMemorySession.readViewportText() {
-                    raw = Self.trimTrailingEmptyLines(viewport)
-                } else {
-                    raw = headless.readText(includeScrollback: false)
+        #if os(iOS)
+            if let surface = state.surface {
+                Trace.decision("read_backend", outcome: "ghostty_surface")
+                drainPendingSurfaceOutput()
+                let columns = Int(state.surfaceSize?.columns ?? relay.size.columns)
+                let rows = Int(state.surfaceSize?.rows ?? relay.size.rows)
+                switch scope {
+                case .screen:
+                    if columns > 0, rows > 0,
+                       let cellText = surface.readCells(0 ... (rows * columns - 1), columns: columns, viewport: true)
+                    {
+                        raw = Self.trimTrailingEmptyLines(cellText.text)
+                    } else if let viewport = inMemorySession.readViewportText() {
+                        raw = Self.trimTrailingEmptyLines(viewport)
+                    } else {
+                        raw = headless.readText(includeScrollback: false)
+                    }
+                case .scrollback:
+                    let maxRows = max(Int(state.scrollbar?.total ?? 0) + rows, Self.maxSurfaceReadRows)
+                    if columns > 0,
+                       let cellText = surface.readCells(0 ... (maxRows * columns - 1), columns: columns, viewport: false)
+                    {
+                        raw = Self.trimTrailingEmptyLines(cellText.text)
+                    } else {
+                        raw = headless.readText(includeScrollback: true)
+                    }
                 }
-            case .scrollback:
-                let maxRows = max(Int(state.scrollbar?.total ?? 0) + rows, Self.maxSurfaceReadRows)
-                if columns > 0,
-                   let cellText = surface.readCells(0 ... (maxRows * columns - 1), columns: columns, viewport: false)
-                {
-                    raw = Self.trimTrailingEmptyLines(cellText.text)
-                } else {
-                    raw = headless.readText(includeScrollback: true)
-                }
+            } else {
+                raw = readHeadlessText(scope: scope)
             }
-        } else {
-            Trace.decision("read_backend", outcome: "headless_buffer")
-            switch scope {
-            case .screen:
-                raw = headless.readText(includeScrollback: false)
-            case .scrollback:
-                raw = headless.readText(includeScrollback: true)
-            }
-        }
+        #else
+            raw = readHeadlessText(scope: scope)
+        #endif
         if case let .scrollback(lastLines?) = scope {
             guard lastLines > 0, !raw.isEmpty else { return "" }
             let lines = raw.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" })
             return lines.suffix(lastLines).joined(separator: "\n")
         }
         return raw
+    }
+
+    private func readHeadlessText(scope: TextScope) -> String {
+        Trace.decision("read_backend", outcome: "headless_buffer")
+        return switch scope {
+        case .screen:
+            headless.readText(includeScrollback: false)
+        case .scrollback:
+            headless.readText(includeScrollback: true)
+        }
     }
 
     func readScreenText() -> String {
@@ -540,10 +574,12 @@ final class TerminalSession: Identifiable {
         search.clear()
     }
 
-    @discardableResult
-    func findSelection() -> Bool {
-        state.performBindingAction("search_selection")
-    }
+    #if os(iOS)
+        @discardableResult
+        func findSelection() -> Bool {
+            state.performBindingAction("search_selection")
+        }
+    #endif
 
     func scheduleCleanExitClose(after delay: TimeInterval = 1, action: @escaping @MainActor () -> Void) {
         cleanExitCloseTask?.cancel()
@@ -562,7 +598,9 @@ final class TerminalSession: Identifiable {
         cleanExitCloseTask = nil
         startTask?.cancel()
         startTask = nil
-        state.isSurfaceVisible = false
+        #if os(iOS)
+            state.isSurfaceVisible = false
+        #endif
         relay.abort()?.close()
     }
 
@@ -586,80 +624,82 @@ final class TerminalSession: Identifiable {
         _ = relay.abort()
     }
 
-    private func drainPendingSurfaceOutput() {
-        _ = inMemorySession.waitForPendingOutput()
-        state.controller.tick()
-    }
-
-    private func surfaceDidAttach() {
-        headless.setRepliesEnabled(false)
-        hadAttachedSurface = true
-        search.surfaceDidAttach()
-    }
-
-    private func surfaceDidDetach() {
-        headless.setRepliesEnabled(true)
-        guard hadAttachedSurface, !isClosed else { return }
-        let replay = headless.replayData()
-        guard !replay.isEmpty else { return }
-        _ = inMemorySession.discardPendingOutput()
-        inMemorySession.receiveReplay(replay)
-    }
-
-    private func openURL(_ urlString: String) {
-        guard let url = URL(string: urlString) else {
-            AlertState.report(
-                String(localized: "Couldn’t Open URL"),
-                error: URLError(.badURL, userInfo: [
-                    NSDebugDescriptionErrorKey: "URL(string:) could not parse the terminal link (\(urlString.utf8.count) bytes)",
-                ])
-            )
-            return
+    #if os(iOS)
+        private func drainPendingSurfaceOutput() {
+            _ = inMemorySession.waitForPendingOutput()
+            state.controller.tick()
         }
-        services.system.pendingOpenURL = url
-    }
 
-    private func applySettings() {
-        let controller = state.controller
-        var issue: String?
-        do {
-            let theme = try TerminalAppearance.theme(services.settings)
-            if theme != controller.theme, !controller.setTheme(theme) {
-                issue = controller.lastConfigurationIssue
+        private func surfaceDidAttach() {
+            headless.setRepliesEnabled(false)
+            hadAttachedSurface = true
+            search.surfaceDidAttach()
+        }
+
+        private func surfaceDidDetach() {
+            headless.setRepliesEnabled(true)
+            guard hadAttachedSurface, !isClosed else { return }
+            let replay = headless.replayData()
+            guard !replay.isEmpty else { return }
+            _ = inMemorySession.discardPendingOutput()
+            inMemorySession.receiveReplay(replay)
+        }
+
+        private func openURL(_ urlString: String) {
+            guard let url = URL(string: urlString) else {
+                AlertState.report(
+                    String(localized: "Couldn’t Open URL"),
+                    error: URLError(.badURL, userInfo: [
+                        NSDebugDescriptionErrorKey: "URL(string:) could not parse the terminal link (\(urlString.utf8.count) bytes)",
+                    ])
+                )
+                return
             }
-        } catch {
-            issue = error.diagnosticMessage
+            services.system.pendingOpenURL = url
         }
-        let font = TerminalAppearance.fontConfiguration(services.settings)
-        if font != controller.terminalConfiguration, !controller.setTerminalConfiguration(font),
-           let fontIssue = controller.lastConfigurationIssue
-        {
-            issue = [issue, fontIssue].compactMap(\.self).joined(separator: "\n")
-        }
-        if manager.activeSession === self {
-            manager.configurationIssue = issue
-        }
-    }
 
-    private func postSystemNotification(title: String, body: String) {
-        let center = UNUserNotificationCenter.current()
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        Task {
+        private func applySettings() {
+            let controller = state.controller
+            var issue: String?
             do {
-                guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                    manager.isNotificationAccessDenied = true
-                    return
+                let theme = try TerminalAppearance.theme(services.settings)
+                if theme != controller.theme, !controller.setTheme(theme) {
+                    issue = controller.lastConfigurationIssue
                 }
-                try await center.add(request)
             } catch {
-                AlertState.report(String(localized: "Couldn’t Show Notification"), error: error)
+                issue = error.diagnosticMessage
+            }
+            let font = TerminalAppearance.fontConfiguration(services.settings)
+            if font != controller.terminalConfiguration, !controller.setTerminalConfiguration(font),
+               let fontIssue = controller.lastConfigurationIssue
+            {
+                issue = [issue, fontIssue].compactMap(\.self).joined(separator: "\n")
+            }
+            if manager.activeSession === self {
+                manager.configurationIssue = issue
             }
         }
-    }
+
+        private func postSystemNotification(title: String, body: String) {
+            let center = UNUserNotificationCenter.current()
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+            Task {
+                do {
+                    guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                        manager.isNotificationAccessDenied = true
+                        return
+                    }
+                    try await center.add(request)
+                } catch {
+                    AlertState.report(String(localized: "Couldn’t Show Notification"), error: error)
+                }
+            }
+        }
+    #endif
 
     fileprivate nonisolated static func trimTrailingEmptyLines(_ text: String) -> String {
         guard !text.isEmpty else { return "" }
@@ -672,49 +712,60 @@ final class TerminalSession: Identifiable {
 }
 
 enum TerminalAppearance {
-    static func state(session: InMemoryTerminalSession, settings: AppSettings) -> TerminalViewState {
-        makeState(session: session, settings: settings).state
-    }
-
-    static func makeState(
-        session: InMemoryTerminalSession,
-        settings: AppSettings
-    ) -> (state: TerminalViewState, issue: String?) {
-        let appearance: TerminalTheme
-        var issues: [String] = []
-        do {
-            appearance = try theme(settings)
-        } catch {
-            issues.append(error.diagnosticMessage)
-            appearance = .default
+    #if os(iOS)
+        static func state(session: InMemoryTerminalSession, settings: AppSettings) -> TerminalViewState {
+            makeState(session: session, settings: settings).state
         }
-        let state = TerminalViewState(
-            configSource: .none,
-            theme: appearance,
-            terminalConfiguration: fontConfiguration(settings)
-        )
-        if let issue = state.controller.lastConfigurationIssue {
-            issues.append(issue)
-        }
-        state.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
-        let combinedIssue = issues.isEmpty ? nil : issues.joined(separator: "\n")
-        return (state, combinedIssue)
-    }
 
-    static func theme(_ settings: AppSettings) throws -> TerminalTheme {
-        try TerminalTheme(
-            light: configuration(themeName: settings.lightTheme, customText: settings.lightConfig, title: "Light Custom Configuration"),
-            dark: configuration(themeName: settings.darkTheme, customText: settings.darkConfig, title: "Dark Custom Configuration")
-        )
-    }
-
-    private static func configuration(themeName: String, customText: String, title: String.LocalizationValue) throws -> TerminalConfiguration {
-        if !themeName.isEmpty {
-            guard let theme = GhosttyThemeCatalog.theme(named: themeName) else {
-                throw TerminalFailure(errorDescription: "Unknown Ghostty theme: \(themeName)")
+        static func makeState(
+            session: InMemoryTerminalSession,
+            settings: AppSettings
+        ) -> (state: TerminalViewState, issue: String?) {
+            let appearance: TerminalTheme
+            var issues: [String] = []
+            do {
+                appearance = try theme(settings)
+            } catch {
+                issues.append(error.diagnosticMessage)
+                appearance = .default
             }
-            return theme.toTerminalConfiguration()
+            let state = TerminalViewState(
+                configSource: .none,
+                theme: appearance,
+                terminalConfiguration: fontConfiguration(settings)
+            )
+            if let issue = state.controller.lastConfigurationIssue {
+                issues.append(issue)
+            }
+            state.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
+            let combinedIssue = issues.isEmpty ? nil : issues.joined(separator: "\n")
+            return (state, combinedIssue)
         }
+
+        static func theme(_ settings: AppSettings) throws -> TerminalTheme {
+            try TerminalTheme(
+                light: configuration(themeName: settings.lightTheme, customText: settings.lightConfig, title: "Light Custom Configuration"),
+                dark: configuration(themeName: settings.darkTheme, customText: settings.darkConfig, title: "Dark Custom Configuration")
+            )
+        }
+
+        private static func configuration(themeName: String, customText: String, title: String.LocalizationValue) throws -> TerminalConfiguration {
+            if !themeName.isEmpty {
+                guard let theme = GhosttyThemeCatalog.theme(named: themeName) else {
+                    throw TerminalFailure(errorDescription: "Unknown Ghostty theme: \(themeName)")
+                }
+                return theme.toTerminalConfiguration()
+            }
+            let options = try Self.options(in: customText, title: title)
+            return TerminalConfiguration { builder in
+                for (key, value) in options {
+                    builder.withCustom(key, value)
+                }
+            }
+        }
+    #endif
+
+    static func options(in customText: String, title: String.LocalizationValue) throws -> [(String, String)] {
         var options: [(String, String)] = []
         for (index, rawLine) in customText.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -727,24 +778,85 @@ enum TerminalAppearance {
             let value = line[line.index(after: separator)...].trimmingCharacters(in: .whitespaces)
             options.append((key, value))
         }
-        return TerminalConfiguration { builder in
-            for (key, value) in options {
-                builder.withCustom(key, value)
-            }
-        }
+        return options
     }
 
-    static func fontConfiguration(_ settings: AppSettings) -> TerminalConfiguration {
-        let size = Float(settings.fontSize)
-        let family = settings.fontFamily
-        return TerminalConfiguration { builder in
-            if !family.isEmpty {
-                builder.withFontFamily(family)
+    #if os(iOS)
+        static func fontConfiguration(_ settings: AppSettings) -> TerminalConfiguration {
+            let size = Float(settings.fontSize)
+            let family = settings.fontFamily
+            return TerminalConfiguration { builder in
+                if !family.isEmpty {
+                    builder.withFontFamily(family)
+                }
+                builder.withFontSize(size)
             }
-            builder.withFontSize(size)
+        }
+    #endif
+}
+
+#if os(macOS)
+    private final nonisolated class InMemoryTerminalSession: Sendable {
+        func receive(_: Data) {}
+        func finish(exitCode _: UInt32, runtimeMilliseconds _: UInt64) {}
+    }
+
+    final class TerminalSearch {
+        nonisolated enum Direction: String, Codable, Hashable, Sendable {
+            case older
+            case newer
+        }
+
+        nonisolated struct Snapshot: Codable, Equatable, Sendable {
+            var isPresented = false
+            var query = ""
+            var total = 0
+            var selected: Int?
+        }
+
+        private(set) var snapshot = Snapshot()
+        private let matchCount: (String) -> Int
+
+        init(matchCount: @escaping (String) -> Int) {
+            self.matchCount = matchCount
+        }
+
+        func search(for text: String, focusField _: Bool = false) {
+            let line = text.split(whereSeparator: \.isNewline).first ?? ""
+            let query = String(String.UnicodeScalarView(line.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+            guard !query.isEmpty else {
+                clear()
+                return
+            }
+            let total = matchCount(query)
+            snapshot = Snapshot(isPresented: true, query: query, total: total, selected: total > 0 ? 0 : nil)
+        }
+
+        func find(_ text: String) async -> Snapshot {
+            search(for: text)
+            return snapshot
+        }
+
+        func navigateAsync(_ direction: Direction) async -> Snapshot {
+            guard !snapshot.query.isEmpty else { return snapshot }
+            let total = matchCount(snapshot.query)
+            snapshot.total = total
+            if total == 0 {
+                snapshot.selected = nil
+            } else {
+                switch direction {
+                case .older: snapshot.selected = snapshot.selected.map { ($0 + 1) % total } ?? 0
+                case .newer: snapshot.selected = snapshot.selected.map { ($0 - 1 + total) % total } ?? total - 1
+                }
+            }
+            return snapshot
+        }
+
+        func clear() {
+            snapshot = Snapshot()
         }
     }
-}
+#endif
 
 private final nonisolated class TerminalRelay: @unchecked Sendable {
     private let lock = NSLock()

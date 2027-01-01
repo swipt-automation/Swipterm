@@ -1,7 +1,24 @@
 import Foundation
-import GhosttyTerminal
 import Perception
-import SwiftUI
+#if os(iOS)
+    import GhosttyTerminal
+    import SwiftUI
+#else
+    private extension Array {
+        mutating func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+            let moving = source.map { self[$0] }
+            let insertion = destination - source.count(in: 0 ..< destination)
+            remove(atOffsets: source)
+            insert(contentsOf: moving, at: insertion)
+        }
+
+        mutating func remove(atOffsets offsets: IndexSet) {
+            for index in offsets.reversed() {
+                remove(at: index)
+            }
+        }
+    }
+#endif
 
 nonisolated enum TerminalSessionSelector: Hashable, Sendable, CustomStringConvertible {
     case active
@@ -149,9 +166,11 @@ final class TerminalSessionManager {
     }
 
     private(set) var activeSession: TerminalSession?
-    var pendingPasteConfirmation: TerminalClipboardConfirmationRequest?
-    var isNotificationAccessDenied = false
-    var configurationIssue: String?
+    #if os(iOS)
+        var pendingPasteConfirmation: TerminalClipboardConfirmationRequest?
+        var isNotificationAccessDenied = false
+        var configurationIssue: String?
+    #endif
     #if DEBUG || SIDELOAD
         var pendingToolInstallation: ToolInstallationRequest?
     #endif
@@ -483,8 +502,10 @@ final class TerminalSessionManager {
         #if DEBUG || SIDELOAD
             pendingToolInstallation = nil
         #endif
-        pendingPasteConfirmation?.respond(allow: false)
-        pendingPasteConfirmation = nil
+        #if os(iOS)
+            pendingPasteConfirmation?.respond(allow: false)
+            pendingPasteConfirmation = nil
+        #endif
         for session in sessions {
             session.close()
         }

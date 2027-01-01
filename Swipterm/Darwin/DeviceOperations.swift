@@ -1,8 +1,10 @@
 #if DEBUG || SIDELOAD
     import Foundation
-    import SwipDebugKit
     import SwiptermDarwin
     import SwiptermKit
+    #if os(iOS)
+        import SwipDebugKit
+    #endif
 
     nonisolated enum DeviceOperations {
         static func registerAll(on registry: OperationRegistry) {
@@ -175,13 +177,17 @@
 
         static func perform(_: EmptyInput, context: OperationContext) async throws -> DeviceSelfStatusPayload {
             _ = try await context.requireMacOSRuntime()
-            var needsSwipDebug = false
-            do {
-                try await context.services.devices.identifySelfDevice()
-            } catch let error as SwipDebugError where error.requiresSetup {
-                needsSwipDebug = true
-            }
-            let requiresSetup = needsSwipDebug
+            #if os(iOS)
+                var needsSwipDebug = false
+                do {
+                    try await context.services.devices.identifySelfDevice()
+                } catch let error as SwipDebugError where error.requiresSetup {
+                    needsSwipDebug = true
+                }
+                let requiresSetup = needsSwipDebug
+            #else
+                let requiresSetup = false
+            #endif
             return try await MainActor.run {
                 let store = context.services.devices
                 _ = try store.requireManager()

@@ -5,7 +5,9 @@
     import os
     import Perception
     import SwiptermKit
-    import UIKit
+    #if os(iOS)
+        import UIKit
+    #endif
 
     final class RemoteCommandServer {
         nonisolated static let serviceType = "_swipterm._tcp"
@@ -18,7 +20,9 @@
         private let services: AppServices
         private let listener: any DispatchSourceRead
         private let advertiser: RemoteBonjourAdvertiser
-        private var foregroundObserver: (any NSObjectProtocol)?
+        #if os(iOS)
+            private var foregroundObserver: (any NSObjectProtocol)?
+        #endif
 
         init(services: AppServices) throws {
             self.services = services
@@ -55,20 +59,24 @@
             source.activate()
             advertiser.start()
 
-            foregroundObserver = NotificationCenter.default.addObserver(
-                forName: UIApplication.didBecomeActiveNotification,
-                object: nil,
-                queue: .main
-            ) { _ in
-                advertiser.retryIfNeeded()
-            }
+            #if os(iOS)
+                foregroundObserver = NotificationCenter.default.addObserver(
+                    forName: UIApplication.didBecomeActiveNotification,
+                    object: nil,
+                    queue: .main
+                ) { _ in
+                    advertiser.retryIfNeeded()
+                }
+            #endif
             observeSelfDevice()
         }
 
         isolated deinit {
-            if let foregroundObserver {
-                NotificationCenter.default.removeObserver(foregroundObserver)
-            }
+            #if os(iOS)
+                if let foregroundObserver {
+                    NotificationCenter.default.removeObserver(foregroundObserver)
+                }
+            #endif
             advertiser.stop()
             listener.cancel()
         }
@@ -101,10 +109,12 @@
                     return udid
                 }
             }
-            if let gestaltUDID = mobileGestaltString("UniqueDeviceID"), !gestaltUDID.isEmpty {
-                UserDefaults.standard.set(gestaltUDID, forKey: persistedUDIDKey)
-                return gestaltUDID
-            }
+            #if os(iOS)
+                if let gestaltUDID = mobileGestaltString("UniqueDeviceID"), !gestaltUDID.isEmpty {
+                    UserDefaults.standard.set(gestaltUDID, forKey: persistedUDIDKey)
+                    return gestaltUDID
+                }
+            #endif
             if let selfUDID = services.devices.selfDevice?.udid, !selfUDID.isEmpty {
                 UserDefaults.standard.set(selfUDID, forKey: persistedUDIDKey)
                 return selfUDID
@@ -113,22 +123,30 @@
         }
 
         private static func resolveInitialDeviceName() -> String {
-            if let gestaltName = mobileGestaltString("UserAssignedDeviceName"), !gestaltName.isEmpty {
-                return gestaltName
-            }
+            #if os(iOS)
+                if let gestaltName = mobileGestaltString("UserAssignedDeviceName"), !gestaltName.isEmpty {
+                    return gestaltName
+                }
+            #endif
             if let envName = ProcessInfo.processInfo.environment["SWIPTERM_DEVICE_NAME"], !envName.isEmpty {
                 return envName
             }
-            return UIDevice.current.name
+            #if os(iOS)
+                return UIDevice.current.name
+            #else
+                return Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+            #endif
         }
 
-        private nonisolated static func mobileGestaltString(_ key: String) -> String? {
-            let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-            guard let symbol = dlsym(rtldDefault, "MGCopyAnswer") else { return nil }
-            typealias CopyAnswer = @convention(c) (CFString, CFDictionary?) -> Unmanaged<CFTypeRef>?
-            let answer = unsafeBitCast(symbol, to: CopyAnswer.self)(key as CFString, nil)?.takeRetainedValue()
-            return answer as? String
-        }
+        #if os(iOS)
+            private nonisolated static func mobileGestaltString(_ key: String) -> String? {
+                let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+                guard let symbol = dlsym(rtldDefault, "MGCopyAnswer") else { return nil }
+                typealias CopyAnswer = @convention(c) (CFString, CFDictionary?) -> Unmanaged<CFTypeRef>?
+                let answer = unsafeBitCast(symbol, to: CopyAnswer.self)(key as CFString, nil)?.takeRetainedValue()
+                return answer as? String
+            }
+        #endif
 
         private nonisolated static func listenTCP() throws -> (descriptor: Int32, port: UInt16) {
             let descriptor = socket(AF_INET6, SOCK_STREAM, 0)

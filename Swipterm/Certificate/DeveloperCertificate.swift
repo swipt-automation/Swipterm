@@ -75,7 +75,7 @@
 
             func validate(_ archive: Archive) throws -> DeveloperCertificate {
                 var options: [CFString: Any] = [kSecImportExportPassphrase: archive.password]
-                if #available(iOS 18, *) {
+                if #available(iOS 18, macOS 15, *) {
                     options[kSecImportToMemoryOnly] = true
                 }
                 var imported: CFArray?

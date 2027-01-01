@@ -4,7 +4,20 @@ import GRDB
 nonisolated enum AppDatabase {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var connection: DatabaseQueue?
-    private static let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Swipterm.sqlite")
+
+    static let dataDirectory: URL = {
+        let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #if os(macOS)
+            if let path = ProcessInfo.processInfo.environment["SWIPTERM_DATA_DIR"], !path.isEmpty {
+                return URL(fileURLWithPath: path, isDirectory: true)
+            }
+            return applicationSupport.appendingPathComponent("Swipterm", isDirectory: true)
+        #else
+            return applicationSupport
+        #endif
+    }()
+
+    private static let url = dataDirectory.appendingPathComponent("Swipterm.sqlite")
 
     static var queue: DatabaseQueue {
         get throws {

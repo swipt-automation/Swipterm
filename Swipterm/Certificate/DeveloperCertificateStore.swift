@@ -2,7 +2,9 @@
     import Foundation
     import Perception
     import SwiptermDarwin
-    import UIKit
+    #if os(iOS)
+        import UIKit
+    #endif
 
     nonisolated struct DeveloperCertificateStatus: Codable, Equatable, Sendable {
         let isConfigured: Bool
@@ -22,18 +24,20 @@
         static let shared = DeveloperCertificateStore()
 
         private static let preferenceKey = "developerCertificate"
-        private static let callbackScheme = "swipterm"
-        private static let callbackHost = "certificate"
-        private static let sideStoreURL: URL = {
-            var components = URLComponents()
-            components.scheme = "sidestore"
-            components.host = "certificate"
-            components.queryItems = [URLQueryItem(
-                name: "callback_template",
-                value: "\(callbackScheme)://\(callbackHost)?cert=$(BASE64_CERT)&password=$(PASSWORD)"
-            )]
-            return components.url!
-        }()
+        #if os(iOS)
+            private static let callbackScheme = "swipterm"
+            private static let callbackHost = "certificate"
+            private static let sideStoreURL: URL = {
+                var components = URLComponents()
+                components.scheme = "sidestore"
+                components.host = "certificate"
+                components.queryItems = [URLQueryItem(
+                    name: "callback_template",
+                    value: "\(callbackScheme)://\(callbackHost)?cert=$(BASE64_CERT)&password=$(PASSWORD)"
+                )]
+                return components.url!
+            }()
+        #endif
 
         @PerceptionIgnored private let validator = DeveloperCertificate.Validator()
         @PerceptionIgnored private var expiration: Task<Void, Never>?
@@ -127,43 +131,49 @@
         }
 
         var canImportFromSideStore: Bool {
-            UIApplication.shared.canOpenURL(Self.sideStoreURL)
+            #if os(iOS)
+                UIApplication.shared.canOpenURL(Self.sideStoreURL)
+            #else
+                false
+            #endif
         }
 
-        func openSideStore() async throws {
-            try await Trace.span("DeveloperCertificateStore.openSideStore", layer: "certificate") {
-                guard await UIApplication.shared.open(Self.sideStoreURL) else {
-                    throw OperationError(.executionFailed, String(localized: "iOS couldn’t open SideStore."))
+        #if os(iOS)
+            func openSideStore() async throws {
+                try await Trace.span("DeveloperCertificateStore.openSideStore", layer: "certificate") {
+                    guard await UIApplication.shared.open(Self.sideStoreURL) else {
+                        throw OperationError(.executionFailed, String(localized: "iOS couldn’t open SideStore."))
+                    }
                 }
             }
-        }
 
-        func handleCallback(_ url: URL) {
-            guard url.scheme == Self.callbackScheme, url.host == Self.callbackHost else { return }
-            guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-                  let encoded = items.first(where: { $0.name == "cert" })?.value, !encoded.isEmpty
-            else {
-                callbackFailure = OperationError(.invalidArgument, "SideStore certificate callback: missing cert parameter")
-                return
-            }
-            guard let pkcs12 = Data(base64Encoded: encoded) else {
-                callbackFailure = OperationError(.invalidArgument, "SideStore certificate callback: invalid Base64 in cert parameter")
-                return
-            }
-            guard let password = items.first(where: { $0.name == "password" })?.value else {
-                callbackFailure = OperationError(.invalidArgument, "SideStore certificate callback: missing password parameter")
-                return
-            }
-            Task {
-                do {
-                    try await saveImportedCertificate(pkcs12, password: password)
-                } catch is CancellationError {
+            func handleCallback(_ url: URL) {
+                guard url.scheme == Self.callbackScheme, url.host == Self.callbackHost else { return }
+                guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                      let encoded = items.first(where: { $0.name == "cert" })?.value, !encoded.isEmpty
+                else {
+                    callbackFailure = OperationError(.invalidArgument, "SideStore certificate callback: missing cert parameter")
                     return
-                } catch {
-                    callbackFailure = error
+                }
+                guard let pkcs12 = Data(base64Encoded: encoded) else {
+                    callbackFailure = OperationError(.invalidArgument, "SideStore certificate callback: invalid Base64 in cert parameter")
+                    return
+                }
+                guard let password = items.first(where: { $0.name == "password" })?.value else {
+                    callbackFailure = OperationError(.invalidArgument, "SideStore certificate callback: missing password parameter")
+                    return
+                }
+                Task {
+                    do {
+                        try await saveImportedCertificate(pkcs12, password: password)
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        callbackFailure = error
+                    }
                 }
             }
-        }
+        #endif
 
         func saveImportedCertificate(_ pkcs12: Data, password: String) async throws {
             try await Trace.span("DeveloperCertificateStore.saveImportedCertificate", layer: "certificate") {

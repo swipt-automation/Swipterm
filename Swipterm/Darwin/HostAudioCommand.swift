@@ -1,4 +1,4 @@
-#if DEBUG || SIDELOAD
+#if os(iOS) && (DEBUG || SIDELOAD)
     import AVFoundation
     import MediaPlayer
     import SwiptermKit
@@ -76,6 +76,16 @@
             slider.value = volume
             slider.sendActions(for: .valueChanged)
             try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+#elseif DEBUG || SIDELOAD
+    import SwiptermKit
+
+    nonisolated extension HostAudio {
+        func register(on registry: any HostCommandRegistry) async throws {
+            try await registry.registerHostCommand(named: "/usr/local/libexec/swipterm-audio") { _ in
+                throw OperationError(.unsupportedPlatform, "audio is not supported on this host")
+            }
         }
     }
 #endif

@@ -8,7 +8,7 @@ nonisolated enum JailbreakRoot {
     private static let systemMount = "/rootfs"
 
     static let directory: String? = {
-        #if DEBUG || SIDELOAD
+        #if os(iOS) && (DEBUG || SIDELOAD)
             guard UnsandboxedPlatform.isActive else { return nil }
             let applications = "/var/containers/Bundle/Application"
             if let name = Bundle.main.bundlePath.split(separator: "/").first(where: { $0.hasPrefix(namePrefix) }) {
