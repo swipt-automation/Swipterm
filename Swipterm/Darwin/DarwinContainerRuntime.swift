@@ -26,11 +26,13 @@
         let fileSystem: any GuestFileSystem
         let network: ContainerNetwork
         private let storage: MacOSStorage
+        private let limitCASMappings: Bool
 
-        init(_ runtime: DarwinRuntime, network: ContainerNetwork, storage: MacOSStorage) {
+        init(_ runtime: DarwinRuntime, network: ContainerNetwork, storage: MacOSStorage, limitCASMappings: Bool) {
             self.runtime = runtime
             self.network = network
             self.storage = storage
+            self.limitCASMappings = limitCASMappings
             fileSystem = DarwinGuestFileSystem(fileSystem: runtime.fileSystem)
         }
 
@@ -127,7 +129,7 @@
                 user: account.name,
                 executablePath: account.shell,
                 arguments: command.map { ["-l", "-c", $0] } ?? ["-l"],
-                environment: runtime.environment(of: account).merging(environment) { $1 },
+                environment: runtime.environment(of: account, limitCASMappings: limitCASMappings).merging(environment) { $1 },
                 workingDirectory: directory ?? account.home,
                 standardInput: .fileDescriptor(standardIO.input),
                 standardOutput: .fileDescriptor(standardIO.output),
@@ -169,11 +171,11 @@
             return account
         }
 
-        func environment(of account: DarwinAccount) async throws -> [String: String] {
+        func environment(of account: DarwinAccount, limitCASMappings: Bool = false) async throws -> [String: String] {
             // getconf also creates the directory, for the user that runs it.
             let temporaryDirectory = try await run("/usr/bin/getconf", arguments: ["DARWIN_USER_TEMP_DIR"], as: account.name)
             let homebrew = MacOSSoftware.homebrewPrefix
-            return [
+            var environment = [
                 "HOME": account.home,
                 "USER": account.name,
                 "LOGNAME": account.name,
@@ -189,6 +191,10 @@
                 "TZ": TimeZone.current.identifier,
                 "BROWSER": "/usr/local/bin/open",
             ]
+            if limitCASMappings {
+                environment["LLVM_CAS_MAX_MAPPING_SIZE"] = "4294967296"
+            }
+            return environment
         }
 
         func homebrewEnvironment(of account: DarwinAccount) async throws -> [String: String] {

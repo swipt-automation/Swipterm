@@ -129,9 +129,11 @@
             #if os(macOS)
                 let cache = DarwinExtensionBackend.caches
                 let workers = try backend == .worker ? DarwinWorkers(launcher: MacOSDarwinWorkerLauncher(), jit: nil) : nil
+                let limitCASMappings = false
             #else
                 let cache = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
                 let workers = try extensions?.makeWorkers()
+                let limitCASMappings = backend == .runner
             #endif
             let signer = if let adhocSigner {
                 try await adhocSigner.get()
@@ -160,7 +162,7 @@
                 for (port, enabled) in forwarding {
                     network.setForwarding(port, enabled: enabled)
                 }
-                return DarwinContainerRuntime(runtime, network: network, storage: storage)
+                return DarwinContainerRuntime(runtime, network: network, storage: storage, limitCASMappings: limitCASMappings)
             } catch {
                 network.close()
                 throw error
