@@ -137,6 +137,7 @@ nonisolated protocol MacOSSupport: Sendable {
     func boot(
         volume: URL,
         hostname: String,
+        defaultUser: String,
         forwarding: [ContainerPort: Bool],
         failureHandler: @escaping @Sendable (any Error) -> Void
     ) async throws -> any MacOSContainerRuntime

@@ -12,7 +12,7 @@
             let user = metadata.defaultUser
             let volume = ContainerStore.rootURL(for: creation.id, platform: .macOS)
             try await createUser(user, password: setup.password, shell: setup.software.macOSLoginShell, in: volume)
-            let container = try await start(volume, hostname: metadata.name)
+            let container = try await start(volume, hostname: metadata.name, defaultUser: user)
             do {
                 if try await container.fileSystem.fileType(at: "\(MacOSSoftware.homebrewPrefix)/bin/brew") == nil {
                     try await installHomebrew(in: container, as: user, for: creation, console: console)
@@ -21,7 +21,7 @@
                 let packages = setup.software.homebrewPackages
                 if !packages.isEmpty {
                     console.appendStep(String(localized: "Installing Packages"))
-                    try await container.install(packages, as: user, console: console)
+                    try await container.runtime.install(packages, as: user, console: console)
                 }
                 if let ssh = setup.software.ssh {
                     console.appendStep(String(localized: "Configuring \("SSH")"))
@@ -62,14 +62,14 @@
 
             let prefix = MacOSSoftware.homebrewPrefix
             let staging = "\(prefix).installing"
-            try await container.run(
+            try await container.runtime.run(
                 "/bin/sh",
                 arguments: ["-ec", "rm -rf \(staging); mkdir -p \(staging); /usr/sbin/chown \(user) \(staging)"],
                 as: "root",
                 console: console
             )
             let archive = try FileHandle(forReadingFrom: archiveURL)
-            try await container.run(
+            try await container.runtime.run(
                 "/usr/bin/tar",
                 arguments: ["-x", "-f", "-", "--strip-components", "1", "-C", staging],
                 as: user,
@@ -83,7 +83,7 @@
                     to: profile
                 )
             }
-            try await container.run("/bin/mv", arguments: [staging, prefix], as: "root", console: console)
+            try await container.runtime.run("/bin/mv", arguments: [staging, prefix], as: "root", console: console)
         }
 
         private func configure(_ ssh: SSHServer, in container: DarwinContainerRuntime, as user: String, console: ConsoleBuffer) async throws {
@@ -107,7 +107,7 @@
                 try await fileSystem.writeFile(configurationPath, contents: include + configuration)
             }
             if !ssh.authorizedKeys.isEmpty {
-                let directory = try await "\(container.account(named: user).home)/.ssh"
+                let directory = try await "\(container.runtime.account(named: user).home)/.ssh"
                 try await fileSystem.createDirectory(directory, permissions: 0o700, withIntermediateDirectories: true)
                 try await fileSystem.writeFile(
                     "\(directory)/authorized_keys",
@@ -116,7 +116,7 @@
                 )
             }
             let server = "\(prefix)/sbin/sshd"
-            try await container.run(server, arguments: ["-t"], as: "root", console: console)
+            try await container.runtime.run(server, arguments: ["-t"], as: "root", console: console)
             let job: [String: Any] = [
                 "Label": "com.openssh.sshd",
                 "ProgramArguments": [server, "-i"],
@@ -131,9 +131,39 @@
         }
     }
 
+    extension ConsoleBuffer: DarwinCommandConsole {
+        func run(_ command: String, in runtime: DarwinRuntime, spawn: @MainActor (Int32) async throws -> DarwinProcess) async throws {
+            let (terminal, slave) = try runtime.openTerminal(size: terminalSize)
+            try await run(command, terminal: terminal) {
+                defer { Darwin.close(slave) }
+                return try await spawn(slave)
+            }
+        }
+    }
+
     @MainActor
-    extension DarwinContainerRuntime {
-        func installXcodeDependencies(as user: String, console: ConsoleBuffer) async throws {
+    extension DarwinRuntime {
+        func prepareXcodeDependencies(as user: String, progress: (any DarwinXcodeDependencyProgress)?) async throws {
+            try Task.checkCancellation()
+            if let progress {
+                progress.step(String(localized: "Installing Dependencies"))
+                try await installXcodeDependencies(as: user, console: progress.console)
+                progress.step(String(localized: "Installing Packages"))
+                return
+            }
+            do {
+                try await installXcodeDependencies(as: user, console: ConsoleBuffer())
+            } catch let error as ConsoleBuffer.Failure {
+                throw ConsoleBuffer.Failure(summary: error.summary, output: String(error.output.suffix(2048)))
+            } catch let error as DarwinCommandError {
+                throw ConsoleBuffer.Failure(
+                    summary: "\(error.executablePath): \(error.termination)",
+                    output: String(error.diagnostics.suffix(2048))
+                )
+            }
+        }
+
+        private func installXcodeDependencies(as user: String, console: any DarwinCommandConsole) async throws {
             let groups = try await toolGroups()
             var packages: [String] = []
             for group in groups where ["perl", "ruby", "file"].contains(group.name) && group.active == nil {
@@ -153,7 +183,7 @@
             gems: [String] = [],
             upgrade: Bool = true,
             as user: String,
-            console: ConsoleBuffer
+            console: any DarwinCommandConsole
         ) async throws {
             let account = try await account(named: user)
             var environment = try await homebrewEnvironment(of: account)
@@ -195,13 +225,12 @@
             workingDirectory: String? = nil,
             standardInput: DarwinProcess.StandardIO = .null,
             startsSession: Bool = false,
-            console: ConsoleBuffer
+            console: any DarwinCommandConsole
         ) async throws {
             try Task.checkCancellation()
-            let (terminal, slave) = try runtime.openTerminal(size: console.terminalSize)
-            try await console.run(path, terminal: terminal) {
-                defer { Darwin.close(slave) }
-                return try await runtime.spawn(DarwinProcess.Configuration(
+            let command = ([path] + arguments).joined(separator: " ")
+            try await console.run(command, in: self) { slave in
+                try await self.spawn(DarwinProcess.Configuration(
                     user: user,
                     executablePath: path,
                     arguments: arguments,

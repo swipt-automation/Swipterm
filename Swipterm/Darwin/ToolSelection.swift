@@ -14,9 +14,9 @@
         let providers: [String]
     }
 
-    nonisolated extension DarwinContainerRuntime {
+    nonisolated extension DarwinRuntime {
         func toolGroups() async throws -> [ToolGroup] {
-            let output = try await runtime.run("/usr/libexec/tool-select", as: "root")
+            let output = try await run("/usr/libexec/tool-select", as: "root")
             return try output.split(separator: "\n").map { line in
                 let columns = line.split(separator: "\t").map(String.init)
                 guard columns.count >= 4 else {
@@ -29,10 +29,12 @@
                 )
             }
         }
+    }
 
+    nonisolated extension DarwinContainerRuntime {
         func selectableTools(named name: String?) async throws -> [ToolGroup] {
             if let name, name != "xcode" {
-                return try await toolGroups().filter { $0.name == name }
+                return try await runtime.toolGroups().filter { $0.name == name }
             }
             let installed = try await runtime.installedXcodes()
             let current = installed.first(where: \.isSelected)?.selector(in: installed)
@@ -42,7 +44,7 @@
                 active: current, providers: installed.map { $0.selector(in: installed) }
             )
             if name != nil { return [group] }
-            return try await [group] + toolGroups()
+            return try await [group] + runtime.toolGroups()
         }
 
         func select(_ provider: String, for group: ToolGroup) async throws {
@@ -86,7 +88,7 @@
                     guard !xcode.isInstalling else { return 1 }
                     formula = nil
                 } else {
-                    guard let tool = try await container.toolGroups().first(where: { $0.name == group }),
+                    guard let tool = try await container.runtime.toolGroups().first(where: { $0.name == group }),
                           tool.selection == "auto", tool.active == nil
                     else { return 1 }
                     formula = tool.formula

@@ -961,6 +961,7 @@ final class ContainerSystem {
             let booted = try await ContainerPlatform.requireMacOS().boot(
                 volume: ContainerStore.rootURL(for: container.id, platform: .macOS),
                 hostname: container.metadata.name,
+                defaultUser: container.metadata.defaultUser,
                 forwarding: portForwarding.forwarding(in: container.id),
                 failureHandler: { error in
                     Task { @MainActor in

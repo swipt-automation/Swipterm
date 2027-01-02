@@ -3,6 +3,8 @@
     import SwiptermDarwin
     import SwiptermKit
 
+    extension OperationTaskContext: DarwinXcodeDependencyProgress {}
+
     struct XcodeInstallation {
         nonisolated enum Source: Sendable {
             case release(XcodeRelease)
@@ -49,8 +51,7 @@
         let input: Input
         let container: DarwinContainerRuntime
         let user: String
-        let console: ConsoleBuffer
-        var reportProgress: (@MainActor (Double?, String?) -> Void)?
+        let context: OperationTaskContext
 
         static func prepare(
             _ source: Source, container: DarwinContainerRuntime, user: String, authentication: AppleDeveloperAuth
@@ -88,14 +89,7 @@
 
         func run() async throws -> String {
             try Task.checkCancellation()
-            let installStep = String(localized: "Installing \(input.displayName)")
-            console.appendStep(installStep)
-            reportProgress?(nil, installStep)
-            let depsStep = String(localized: "Installing Dependencies")
-            console.appendStep(depsStep)
-            reportProgress?(nil, depsStep)
-            try await container.installXcodeDependencies(as: user, console: console)
-            try Task.checkCancellation()
+            context.step(String(localized: "Installing \(input.displayName)"))
             let path: String
             switch input {
             case let .local(_, archive):
@@ -133,12 +127,11 @@
                 try FileManager.default.removeItem(at: file)
             }
             try Task.checkCancellation()
-            let stepText = String(localized: "Downloading Archive")
-            console.appendStep(stepText)
-            reportProgress?(0, stepText)
+            context.step(String(localized: "Downloading Archive"))
+            context.progress(0)
+            let console = context.console
             let epoch = console.progressEpoch
             let start = ProcessInfo.processInfo.systemUptime
-            let reportProgress = reportProgress
             try await HTTPClient.resumeDownload(
                 for: request,
                 to: archive,
@@ -152,7 +145,7 @@
                             start: start, epoch: epoch, resumedBytes: bytesWritten
                         )
                         if let totalBytes, totalBytes > 0 {
-                            reportProgress?(Double(bytesWritten) / Double(totalBytes), nil)
+                            context.progress(Double(bytesWritten) / Double(totalBytes))
                         }
                     }
                 }
@@ -161,19 +154,16 @@
 
         private func installGuestArchive(_ archivePath: String) async throws -> String {
             try Task.checkCancellation()
-            let extractStep = String(localized: "Extracting Archive")
-            console.appendStep(extractStep)
-            reportProgress?(nil, extractStep)
+            context.step(String(localized: "Extracting Archive"))
+            let console = context.console
             let epoch = console.progressEpoch
-            let reportProgress = reportProgress
-            return try await container.runtime.installXcode(fromGuestPath: archivePath, as: user) { progress in
+            return try await container.runtime.installXcode(fromGuestPath: archivePath, as: user, dependencyProgress: context) { progress in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard console.progressEpoch == epoch else { return }
                         if case .installingPackages = progress {
-                            let packagesStep = String(localized: "Installing Packages")
-                            console.appendStep(packagesStep)
-                            reportProgress?(nil, packagesStep)
+                            console.endProgress()
+                            context.progress(nil, step: String(localized: "Installing Packages"))
                         }
                     }
                 }
@@ -182,15 +172,14 @@
 
         private func install(_ archive: FileHandle) async throws -> String {
             try Task.checkCancellation()
-            let extractStep = String(localized: "Extracting Archive")
-            console.appendStep(extractStep)
-            reportProgress?(0, extractStep)
+            context.step(String(localized: "Extracting Archive"))
+            context.progress(0)
+            let console = context.console
             let size = try Int64(archive.seekToEnd())
             try archive.seek(toOffset: 0)
             let epoch = console.progressEpoch
             let start = ProcessInfo.processInfo.systemUptime
-            let reportProgress = reportProgress
-            return try await container.runtime.installXcode(from: archive, as: user) { progress in
+            return try await container.runtime.installXcode(from: archive, as: user, dependencyProgress: context) { progress in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard console.progressEpoch == epoch else { return }
@@ -198,15 +187,14 @@
                         switch progress {
                         case let .extracting(fraction):
                             bytes = Int64(Double(size) * fraction)
-                            reportProgress?(fraction, nil)
+                            context.progress(fraction)
                         case .installingPackages:
                             bytes = size
                         }
                         console.updateDownload(bytesWritten: bytes, totalBytes: size, name: nil, start: start, epoch: epoch)
                         if case .installingPackages = progress {
-                            let packagesStep = String(localized: "Installing Packages")
-                            console.appendStep(packagesStep)
-                            reportProgress?(nil, packagesStep)
+                            console.endProgress()
+                            context.progress(nil, step: String(localized: "Installing Packages"))
                         }
                     }
                 }

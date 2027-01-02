@@ -213,7 +213,7 @@
         }
 
         private func loadAccountNames(in container: DarwinContainerRuntime, user: String) async {
-            guard accountNamesPath == nil, let guest = try? await container.account(named: user) else { return }
+            guard accountNamesPath == nil, let guest = try? await container.runtime.account(named: user) else { return }
             let path = "\(guest.home)/Library/Preferences/io.nekohasekai.swipterm.xcode-accounts.plist"
             let data = try? await container.fileSystem.contentsIfPresent(at: path)
             guard container === self.container, accountNamesPath == nil else { return }
@@ -380,10 +380,7 @@
                     input: input,
                     container: targetContainer,
                     user: user,
-                    console: taskContext.console,
-                    reportProgress: { fraction, stepText in
-                        taskContext.progress(fraction, step: stepText)
-                    }
+                    context: taskContext
                 )
                 let path = try await installer.run()
                 try Task.checkCancellation()

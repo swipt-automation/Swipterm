@@ -119,7 +119,7 @@
             standardIO: StandardDescriptors,
             startsSession: Bool
         ) async throws -> DarwinProcess {
-            let account = try await account(named: user)
+            let account = try await runtime.account(named: user)
             let directory = directory.map { path in
                 path == "~" || path.hasPrefix("~/") ? account.home + path.dropFirst() : path
             }
@@ -127,7 +127,7 @@
                 user: account.name,
                 executablePath: account.shell,
                 arguments: command.map { ["-l", "-c", $0] } ?? ["-l"],
-                environment: self.environment(of: account).merging(environment) { $1 },
+                environment: runtime.environment(of: account).merging(environment) { $1 },
                 workingDirectory: directory ?? account.home,
                 standardInput: .fileDescriptor(standardIO.input),
                 standardOutput: .fileDescriptor(standardIO.output),
@@ -159,9 +159,11 @@
             network.close()
             try await runtime.shutdown()
         }
+    }
 
+    nonisolated extension DarwinRuntime {
         func account(named name: String) async throws -> DarwinAccount {
-            guard let account = try await runtime.fileSystem.account(named: name) else {
+            guard let account = try await fileSystem.account(named: name) else {
                 throw POSIXError(.ENOENT, userInfo: [NSLocalizedDescriptionKey: "\(name): no such user"])
             }
             return account
@@ -169,7 +171,7 @@
 
         func environment(of account: DarwinAccount) async throws -> [String: String] {
             // getconf also creates the directory, for the user that runs it.
-            let temporaryDirectory = try await runtime.run("/usr/bin/getconf", arguments: ["DARWIN_USER_TEMP_DIR"], as: account.name)
+            let temporaryDirectory = try await run("/usr/bin/getconf", arguments: ["DARWIN_USER_TEMP_DIR"], as: account.name)
             let homebrew = MacOSSoftware.homebrewPrefix
             return [
                 "HOME": account.home,
@@ -192,7 +194,9 @@
         func homebrewEnvironment(of account: DarwinAccount) async throws -> [String: String] {
             try await environment(of: account).merging(["SHELL": "/bin/bash", "HOMEBREW_NO_ASK": "1"]) { $1 }
         }
+    }
 
+    nonisolated extension DarwinContainerRuntime {
         func updateHomebrewEnvironment() async throws {
             let path = "/etc/homebrew/brew.env"
             let existing = try await String(decoding: fileSystem.contentsIfPresent(at: path) ?? Data(), as: UTF8.self)

@@ -135,9 +135,9 @@
             let runtime = container.runtime
             var operation = "Look up macOS user \(user)"
             do {
-                let guest = try await container.account(named: user)
+                let guest = try await runtime.account(named: user)
                 operation = "getconf DARWIN_USER_TEMP_DIR"
-                var environment = try await container.environment(of: guest)
+                var environment = try await runtime.environment(of: guest)
                 operation = "xcode-select -p"
                 let developer = try await runtime.run("/usr/bin/xcode-select", arguments: ["-p"], as: user, environment: environment)
                 environment["DEVELOPER_DIR"] = developer.trimmingCharacters(in: .newlines)

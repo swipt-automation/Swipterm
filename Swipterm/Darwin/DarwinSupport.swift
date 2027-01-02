@@ -102,10 +102,11 @@
         func boot(
             volume: URL,
             hostname: String,
+            defaultUser: String,
             forwarding: [ContainerPort: Bool],
             failureHandler: @escaping @Sendable (any Error) -> Void
         ) async throws -> any MacOSContainerRuntime {
-            try await start(volume, hostname: hostname, forwarding: forwarding, failureHandler: failureHandler)
+            try await start(volume, hostname: hostname, defaultUser: defaultUser, forwarding: forwarding, failureHandler: failureHandler)
         }
 
         func suspend() async {
@@ -120,6 +121,7 @@
         func start(
             _ volume: URL,
             hostname: String,
+            defaultUser: String,
             forwarding: [ContainerPort: Bool] = [:],
             failureHandler: @escaping @Sendable (any Error) -> Void = { _ in }
         ) async throws -> DarwinContainerRuntime {
@@ -148,6 +150,9 @@
                     signer: signer,
                     workers: workers,
                     systemImage: systemImage,
+                    prepareXcodeDependencies: { runtime, progress in
+                        try await runtime.prepareXcodeDependencies(as: defaultUser, progress: progress)
+                    },
                     listenersHandler: { network.setListeners($0.map(DevicePortListener.init)) },
                     failureHandler: failureHandler
                 ))

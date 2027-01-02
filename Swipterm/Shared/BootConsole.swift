@@ -314,7 +314,7 @@ nonisolated enum ConsoleLayout {
 }
 
 final class ConsoleBuffer {
-    private nonisolated struct Failure: LocalizedError {
+    nonisolated struct Failure: LocalizedError {
         let summary: String
         let output: String
 

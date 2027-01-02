@@ -156,7 +156,7 @@
 
         static func list(in container: DarwinContainerRuntime, user: String) async throws -> [XcodeProvisioningProfile] {
             try await Trace.span("XcodeProvisioningProfile.list", layer: "xcode") {
-                let account = try await container.account(named: user)
+                let account = try await container.runtime.account(named: user)
                 var results: [XcodeProvisioningProfile] = []
                 var seenPaths: Set<String> = []
 
