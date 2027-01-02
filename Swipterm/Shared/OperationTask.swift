@@ -128,11 +128,17 @@ final class OperationTask: Identifiable {
             case .succeeded, .failed, .canceled: true
             }
         }
+
+        var allowsRetry: Bool {
+            switch self {
+            case .running, .succeeded: false
+            case .failed, .canceled: true
+            }
+        }
     }
 
     nonisolated let id: String
     nonisolated let kind: String
-    nonisolated let isRetryable: Bool
     nonisolated let createdAt: Date
 
     private(set) var title: String
@@ -146,6 +152,7 @@ final class OperationTask: Identifiable {
     private(set) var console = ConsoleBuffer()
     private(set) var traceID: String?
 
+    @PerceptionIgnored private let supportsRetry: Bool
     @PerceptionIgnored private let traces: TraceStore?
     @PerceptionIgnored private let body: @MainActor @Sendable (OperationTaskContext) async throws -> any Sendable
     @PerceptionIgnored private let onStateChange: (@MainActor (OperationTask) -> Void)?
@@ -170,12 +177,16 @@ final class OperationTask: Identifiable {
         self.kind = kind
         self.title = title
         self.target = target
-        self.isRetryable = isRetryable
+        supportsRetry = isRetryable
         createdAt = Date()
         self.traces = traces
         self.onStateChange = onStateChange
         self.onCancel = onCancel
         self.body = body
+    }
+
+    var isRetryable: Bool {
+        supportsRetry && state.allowsRetry
     }
 
     func setTitle(_ newTitle: String) {
@@ -289,11 +300,13 @@ final class OperationTask: Identifiable {
     }
 
     func retry() throws {
-        guard state != .running else {
-            throw OperationError(.invalidState, "task \(id) is already running")
-        }
         guard isRetryable else {
-            throw OperationError(.invalidState, "task \(id) cannot be retried")
+            throw OperationError(
+                .invalidState,
+                state.allowsRetry
+                    ? "task \(id) cannot be retried"
+                    : "only failed or canceled tasks can be retried; task \(id) is \(state.statusName)"
+            )
         }
         start()
     }

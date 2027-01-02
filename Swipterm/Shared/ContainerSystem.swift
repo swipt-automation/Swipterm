@@ -60,6 +60,7 @@ final class ContainerSystem {
     }
 
     private(set) var console = ConsoleBuffer()
+    private var migratingContainerIDs: Set<String> = []
     var pendingOpenURL: URL?
     var onWillBoot: ((ContainerPlatform) async -> Void)?
     var onWillShutdown: (() -> Void)?
@@ -131,6 +132,10 @@ final class ContainerSystem {
         runtime?.reclaimMemory()
     }
 
+    var isMigratingActiveContainer: Bool {
+        store.activeContainerID.map(migratingContainerIDs.contains) ?? false
+    }
+
     var guestFileSystem: (any GuestFileSystem)? {
         runtime?.fileSystem
     }
@@ -192,7 +197,7 @@ final class ContainerSystem {
                 Trace.decision("global_busy", outcome: "export_running")
                 throw OperationError(.busy, String(localized: "A container export is in progress."))
             }
-            if !store.conversionProgress.isEmpty {
+            if !migratingContainerIDs.isEmpty {
                 Trace.decision("global_busy", outcome: "migration_running")
                 throw OperationError(.busy, String(localized: "A file system migration is in progress."))
             }
@@ -331,6 +336,9 @@ final class ContainerSystem {
         ) {
             let wasActive = container.id == store.activeContainerID
             Trace.decision("deleting_active_container", outcome: wasActive ? "true" : "false")
+            guard !wasActive || migratingContainerIDs.isEmpty else {
+                throw OperationError(.busy, String(localized: "A file system migration is in progress."))
+            }
             try store.delete(container)
             portForwarding.removeAll(in: container.id)
             usbStore.removeAll(in: container.id)
@@ -359,14 +367,20 @@ final class ContainerSystem {
     }
 
     func migrateToAPFS(
-        _ containers: [Container],
+        _ containerIDs: [String],
         progress: @escaping @MainActor (Double) -> Void
-    ) async throws {
-        let targets = containers.filter { $0.metadata.macOSFileSystem == .fakefs }
+    ) async throws -> [Container] {
+        let targets = store.containersNeedingMigration.filter { containerIDs.contains($0.id) }
         guard !targets.isEmpty else {
             progress(1)
-            return
+            return []
         }
+        if let busy = targets.first(where: { migratingContainerIDs.contains($0.id) }) {
+            throw ContainerError.busy(busy.metadata.name)
+        }
+        let targetIDs = Set(targets.map(\.id))
+        migratingContainerIDs.formUnion(targetIDs)
+        defer { migratingContainerIDs.subtract(targetIDs) }
         #if os(iOS)
             var migrationTaskID: UIBackgroundTaskIdentifier = .invalid
             migrationTaskID = UIApplication.shared.beginBackgroundTask(withName: "Swipterm.FileSystemMigration") {
@@ -389,25 +403,30 @@ final class ContainerSystem {
         }.value
         let totalWeight = Double(weights.reduce(0, +))
         var completedWeight: Double = 0
+        var migrated: [Container] = []
         try await withStoppedContainers(targets) { prepare in
             var prepared = false
-            for (index, container) in targets.enumerated() {
+            for (index, target) in targets.enumerated() {
                 let weight = Double(weights[index])
                 let base = completedWeight
-                try await store.convertToAPFS(container, prepare: {
-                    if !prepared {
-                        prepared = true
-                        guestActivityDidChange()
-                        try await prepare()
+                if let container = store.containersNeedingMigration.first(where: { $0.id == target.id }) {
+                    try await store.convertToAPFS(container, prepare: {
+                        if !prepared {
+                            prepared = true
+                            guestActivityDidChange()
+                            try await prepare()
+                        }
+                    }) { fraction in
+                        progress((base + weight * min(max(fraction, 0), 1)) / totalWeight)
                     }
-                }) { fraction in
-                    progress((base + weight * min(max(fraction, 0), 1)) / totalWeight)
+                    migrated.append(container)
                 }
                 completedWeight += weight
                 progress(completedWeight / totalWeight)
             }
         }
         guestActivityDidChange()
+        return migrated
     }
 
     private func withStoppedContainers<Result>(
@@ -416,17 +435,16 @@ final class ContainerSystem {
     ) async throws -> Result {
         let affectsActive = containers.contains { $0.id == store.activeContainerID }
         let restarts = affectsActive && (state == .booting || state == .running)
-        var shutDown = false
+        var stoppedGeneration: UInt64?
         defer {
             guestActivityDidChange()
-            if shutDown {
+            if stoppedGeneration == generation {
                 restart()
             }
         }
         return try await body {
             if restarts {
-                shutDown = true
-                _ = beginOperation()
+                stoppedGeneration = beginOperation()
                 console = ConsoleBuffer()
                 state = .halted
                 try await shutDownDetachedRuntime()

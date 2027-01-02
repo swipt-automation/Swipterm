@@ -755,15 +755,19 @@ private struct TerminalDetailView: View {
     }
 
     private var powerSection: some View {
-        let system = services.system
-        return Section("Power") {
-            Button(action: system.shutDown) {
-                Label("Poweroff", systemImage: "power")
-            }
-            Button {
-                system.restart()
-            } label: {
-                Label("Reboot", systemImage: "arrow.clockwise")
+        WithPerceptionTracking {
+            let system = services.system
+            let isMigrating = system.isMigratingActiveContainer
+            Section("Power") {
+                Button(action: system.shutDown) {
+                    Label("Poweroff", systemImage: "power")
+                }
+                Button {
+                    system.restart()
+                } label: {
+                    Label("Reboot", systemImage: "arrow.clockwise")
+                }
+                .disabled(isMigrating)
             }
         }
     }

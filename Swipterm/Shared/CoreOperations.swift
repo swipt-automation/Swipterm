@@ -450,7 +450,7 @@ nonisolated struct TaskRetryOperation: AppOperation {
             CLIArgument("id", description: "Task ID or 'last'", completion: .dynamic { context in
                 let items = await MainActor.run {
                     context.services.tasks.tasks
-                        .filter { $0.isRetryable && $0.state != .running }
+                        .filter(\.isRetryable)
                         .reversed()
                         .map { (String($0.id.prefix(8)), "\($0.title) [\($0.state.statusName)]") }
                 }

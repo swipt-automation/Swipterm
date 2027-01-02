@@ -573,8 +573,12 @@ nonisolated struct RestartOperation: AppOperation {
         }
 
         let kernelToBoot = resolvedKernel
-        await MainActor.run {
-            context.services.system.restart(kernel: kernelToBoot)
+        try await MainActor.run {
+            let system = context.services.system
+            guard !system.isMigratingActiveContainer else {
+                throw OperationError(.busy, String(localized: "A file system migration is in progress."))
+            }
+            system.restart(kernel: kernelToBoot)
         }
 
         let shouldWait = input.wait ?? (context.origin == .host)
@@ -683,6 +687,10 @@ nonisolated struct ContainerListOperation: AppOperation {
             if let bootFailure {
                 let firstLine = bootFailure.message.split(whereSeparator: \.isNewline).first.map(String.init) ?? bootFailure.message
                 text += "boot failure (\(bootFailure.platform)): \(firstLine)\n"
+            }
+            let pendingMigration = containers.filter(\.needsFileSystemMigration).map(\.name)
+            if !pendingMigration.isEmpty {
+                text += "needs file system migration: \(pendingMigration.joined(separator: ", ")); run 'swipterm container migrate'\n"
             }
             return text
         }
@@ -2179,6 +2187,7 @@ nonisolated struct ContainerMigrateOperation: AppOperation {
         let title = targets.count == 1
             ? "Migrate \(targets[0].metadata.name) to APFS"
             : "Migrate \(targets.count) Containers to APFS"
+        let targetIDs = targets.map(\.id)
 
         let handle = await MainActor.run {
             context.services.launchTask(
@@ -2191,7 +2200,7 @@ nonisolated struct ContainerMigrateOperation: AppOperation {
                 let epoch = taskContext.console.progressEpoch
                 let start = ProcessInfo.processInfo.systemUptime
                 defer { taskContext.console.endProgress() }
-                try await context.services.system.migrateToAPFS(targets) { fraction in
+                let migrated = try await context.services.system.migrateToAPFS(targetIDs) { fraction in
                     taskContext.console.updateProgress(
                         .extraction(name: "APFS", fraction: fraction, elapsed: ProcessInfo.processInfo.systemUptime - start),
                         epoch: epoch
@@ -2204,8 +2213,8 @@ nonisolated struct ContainerMigrateOperation: AppOperation {
                 )
                 taskContext.progress(1)
                 return MigrationResult(
-                    migratedContainerIDs: targets.map(\.id),
-                    migratedContainerNames: targets.map(\.metadata.name),
+                    migratedContainerIDs: migrated.map(\.id),
+                    migratedContainerNames: migrated.map(\.metadata.name),
                     dismissedPrompt: false,
                     taskID: taskContext.id
                 )
